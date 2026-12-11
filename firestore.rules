@@ -8,7 +8,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['govisakhan.m@gmail.com', 'barsbold0102@gmail.com']
+        && request.auth.token.email in ['govisakhan.m@gmail.com', 'barsbold0102@gmail.com', 'ssakumio@gmail.com']
         && request.auth.token.firebase.sign_in_second_factor == 'totp';
     }
 
