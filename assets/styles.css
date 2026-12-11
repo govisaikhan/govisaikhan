@@ -254,7 +254,7 @@ video.detail-video{position:static}
 
 /* Нүүр хуудасны онцлох мэдээ: зүүн том, баруун 3 жижиг */
 .hl-grid{display:grid;grid-template-columns:1fr;gap:1.5rem}
-.hl-grid[hidden]{display:none}
+#highlightNews[hidden]{display:none}
 @media(min-width:900px){.hl-grid{grid-template-columns:7fr 5fr}}
 .hl-lead,.hl-item{color:inherit;text-decoration:none}
 .hl-lead-media{position:relative;overflow:hidden;border-radius:1rem;aspect-ratio:16/10;background:#e5e7eb;box-shadow:0 14px 30px rgba(6,121,182,.18)}

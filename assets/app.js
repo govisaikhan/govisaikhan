@@ -641,7 +641,7 @@ async function loadHighlightNews(){
     const href = it => './news.html?id=' + encodeURIComponent(it.id);
     const img = it => esc(safeUrl(it.image, 'https://i.postimg.cc/ZRqFBQZw/G7.jpg'));
     const meta = it => `<div class="hl-meta">${CLOCK_ICON}<span>${esc(timeAgo(it))}</span>${it.category ? `<span class="hl-cat">${esc(it.category)}</span>` : ''}</div>`;
-    box.innerHTML = `
+    box.querySelector('.hl-grid').innerHTML = `
       <a class="hl-lead" href="${href(lead)}">
         <div class="hl-lead-media">
           <img src="${img(lead)}" alt="${esc(lead.title)}">
