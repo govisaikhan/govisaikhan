@@ -919,7 +919,7 @@ function reelCard(media, vertical, title){
   return `
     <article class="news-card">
       <div class="reel-frame${vertical ? ' vertical' : ''}"><div class="reel-box">${media}</div></div>
-      ${title ? `<div class="news-body"><div class="news-title">${title}</div></div>` : ''}
+      ${title ? `<div class="news-body"><div class="news-title" title="${title}">${title}</div></div>` : ''}
     </article>`;
 }
 
