@@ -83,6 +83,9 @@ const ERRORS = {
   'auth/requires-recent-login': 'Аюулгүй байдлын үүднээс дахин нэвтэрнэ үү.',
   'auth/operation-not-allowed': 'Firebase дээр TOTP 2FA идэвхжээгүй байна (README-г үзнэ үү).',
   'auth/unverified-email': 'Эхлээд имэйлээ баталгаажуулна уу.',
+  'auth/expired-action-code': 'Холбоосын хугацаа дууссан. Дахин "Нууц үг тохируулах" дарна уу.',
+  'auth/invalid-action-code': 'Холбоос хүчингүй эсвэл аль хэдийн ашиглагдсан. Дахин "Нууц үг тохируулах" дарна уу.',
+  'auth/weak-password': 'Нууц үг хэт сул байна (8+ тэмдэгт).',
   'permission-denied': 'Эрх хүрэлцэхгүй байна. firestore.rules дахь админ имэйлийг шалгана уу.'
 };
 function errText(err) { return ERRORS[err?.code] || err?.message || 'Алдаа гарлаа'; }
@@ -109,8 +112,8 @@ function busy(btn, on, label) {
 
 // ===== Чиглүүлэлт =====
 function show(view) {
-  ['loginView', 'enrollView', 'verifyView', 'dashView'].forEach(id => $('#' + id).classList.toggle('hidden', id !== view));
-  $('#logoutBtn').classList.toggle('hidden', view === 'loginView');
+  ['loginView', 'actionView', 'enrollView', 'verifyView', 'dashView'].forEach(id => $('#' + id).classList.toggle('hidden', id !== view));
+  $('#logoutBtn').classList.toggle('hidden', view === 'loginView' || view === 'actionView');
   $('#importBtn').classList.toggle('hidden', view !== 'dashView');
   $('#settingsBtn').classList.toggle('hidden', view !== 'dashView');
 }
@@ -189,7 +192,16 @@ function bindLogin() {
     try {
       await sendPasswordResetEmail(auth, email);
       formMsg(form, 'Нууц үг тохируулах холбоосыг имэйл рүү илгээлээ (Spam хавтсаа ч шалгаарай).', true);
+      $('#pasteBox').classList.remove('hidden');
     } catch (err) { formMsg(form, errText(err)); }
+  });
+
+  // Имэйлийн холбоосыг энэ хуудсаар боловсруулна (Firebase-ийн хуудас ажиллахгүй үед)
+  $('#pasteLink').addEventListener('input', e => {
+    try {
+      const q = new URL(e.target.value.trim()).searchParams;
+      if (q.get('oobCode') && q.get('mode')) location.href = `${location.pathname}?mode=${encodeURIComponent(q.get('mode'))}&oobCode=${encodeURIComponent(q.get('oobCode'))}`;
+    } catch (_) { /* бүтэн холбоос болоогүй байна */ }
   });
 
   $('[data-restart]').addEventListener('click', e => { e.preventDefault(); state.resolver = null; showLoginStep('password'); });
@@ -727,4 +739,70 @@ bindList();
 bindEditor();
 bindImport();
 bindSettings();
-onAuthStateChanged(auth, user => route(user).catch(err => notify(errText(err), false)));
+
+// ===== Имэйлийн холбоос (нууц үг шинэчлэх / имэйл баталгаажуулах) =====
+// Firebase-ийн өгөгдмөл хуудас Firebase Hosting шаарддаг тул энд өөрсдөө боловсруулна
+const action = new URLSearchParams(location.search);
+const actionMode = action.get('mode'), actionCode = action.get('oobCode');
+
+function clearAction() { history.replaceState(null, '', location.pathname); }
+
+// Identity Toolkit REST (Firebase SDK-ийн verifyPasswordResetCode / confirmPasswordReset / applyActionCode-ийн цаад API)
+const ACTION_ERRORS = { INVALID_OOB_CODE: 'auth/invalid-action-code', EXPIRED_OOB_CODE: 'auth/expired-action-code', USER_DISABLED: 'auth/user-disabled' };
+async function identityCall(endpoint, body) {
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${endpoint}?key=${FIREBASE_CONFIG.apiKey}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const j = await r.json();
+  if (j.error) {
+    const m = String(j.error.message || '');
+    const code = ACTION_ERRORS[m] || (m.startsWith('WEAK_PASSWORD') ? 'auth/weak-password' : '');
+    throw Object.assign(new Error(m), { code });
+  }
+  return j;
+}
+
+async function handleAction() {
+  show('actionView');
+  const form = $('#resetForm');
+  if (actionMode === 'verifyEmail') {
+    form.classList.add('hidden');
+    try { await identityCall('update', { oobCode: actionCode }); notify('Имэйл баталгаажлаа. Нэвтэрнэ үү.'); }
+    catch (err) { notify(errText(err), false); }
+    clearAction();
+    return false;
+  }
+  if (actionMode !== 'resetPassword') { clearAction(); return false; }
+  try {
+    const { email } = await identityCall('resetPassword', { oobCode: actionCode });
+    $('#resetFor').textContent = email;
+    $('#newPass').focus();
+  } catch (err) {
+    formMsg(form, errText(err));
+    $('#resetBtn').disabled = true;
+  }
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('#newPass').value !== $('#newPass2').value) { formMsg(form, 'Нууц үгүүд таарахгүй байна.'); return; }
+    const btn = $('#resetBtn');
+    busy(btn, true, 'Хадгалж байна...');
+    try {
+      await identityCall('resetPassword', { oobCode: actionCode, newPassword: $('#newPass').value });
+      const email = $('#resetFor').textContent;
+      clearAction();
+      notify('Нууц үг шинэчлэгдлээ. Нэвтэрнэ үү.');
+      route(null);
+      $('#lgEmail').value = email;
+      $('#lgPass').focus();
+    } catch (err) { formMsg(form, errText(err)); }
+    finally { busy(btn, false); }
+  });
+  return true;
+}
+
+const actionPending = actionMode && actionCode ? handleAction() : Promise.resolve(false);
+onAuthStateChanged(auth, async user => {
+  // Нууц үг шинэчлэх цонх нээлттэй байх үед бусад цонх руу шилжихгүй
+  if (await actionPending && new URLSearchParams(location.search).get('oobCode')) return;
+  route(user).catch(err => notify(errText(err), false));
+});

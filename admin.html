@@ -41,6 +41,9 @@
       <button id="lgBtn" class="btn-primary w-full mt-6" type="submit">Үргэлжлүүлэх</button>
       <p class="text-sm text-center mt-3 adm-msg" role="alert"></p>
       <p class="text-xs text-center mt-4"><a href="#" id="resetLink" class="underline text-gray-400">Нууц үг тохируулах / мартсан</a></p>
+      <label id="pasteBox" class="adm-label mt-4 hidden">Имэйлийн холбоос алдаа өгвөл түүнийг энд хуулж буулгана уу
+        <input id="pasteLink" class="input w-full" placeholder="https://govisaikhan-mn.firebaseapp.com/__/auth/action?mode=..." autocomplete="off">
+      </label>
     </form>
 
     <form id="codeForm" class="card adm-login hidden">
@@ -51,6 +54,24 @@
       <button id="codeBtn" class="btn-primary w-full mt-6" type="submit">Нэвтрэх</button>
       <p class="text-sm text-center mt-3 adm-msg" role="alert"></p>
       <p class="text-xs text-center mt-4"><a href="#" data-restart class="underline text-gray-400">← Буцах</a></p>
+    </form>
+  </main>
+
+  <!-- Имэйлийн холбоос: нууц үг шинэчлэх -->
+  <main id="actionView" class="adm-center hidden">
+    <form id="resetForm" class="card adm-login">
+      <div class="adm-lock">🔑</div>
+      <h1 class="text-2xl font-extrabold text-center">Шинэ нууц үг</h1>
+      <p id="resetFor" class="text-sm text-gray-500 text-center mt-1"></p>
+      <label class="adm-label mt-6">Шинэ нууц үг (8+ тэмдэгт)
+        <input id="newPass" type="password" class="input w-full" autocomplete="new-password" minlength="8" required>
+      </label>
+      <label class="adm-label mt-4">Дахин оруулах
+        <input id="newPass2" type="password" class="input w-full" autocomplete="new-password" minlength="8" required>
+      </label>
+      <button id="resetBtn" class="btn-primary w-full mt-6" type="submit">Хадгалах</button>
+      <p class="text-sm text-center mt-3 adm-msg" role="alert"></p>
+      <p class="text-xs text-center mt-4"><a href="./admin.html" class="underline text-gray-400">Нэвтрэх хуудас руу</a></p>
     </form>
   </main>
 

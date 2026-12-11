@@ -1,4 +1,8 @@
 {
   "firestore": { "rules": "firestore.rules" },
-  "auth": { "providers": { "emailPassword": true } }
+  "auth": { "providers": { "emailPassword": true } },
+  "hosting": {
+    "public": ".firebase-hosting",
+    "comment": "Зөвхөн Firebase-ийн имэйлийн холбоос (/__/auth/action) ажиллахад хэрэгтэй; сайт өөрөө GitHub Pages дээр"
+  }
 }
