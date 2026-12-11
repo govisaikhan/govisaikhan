@@ -6,18 +6,20 @@ import {
   getMultiFactorResolver, multiFactor, TotpMultiFactorGenerator, sendEmailVerification, sendPasswordResetEmail
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, collection, getDocs, doc, setDoc, addDoc, deleteDoc, serverTimestamp, writeBatch, Timestamp
+  getFirestore, collection, getDocs, getDoc, doc, setDoc, addDoc, deleteDoc, serverTimestamp, writeBatch, Timestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { getStorage, ref, uploadBytesResumable, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-storage.js';
 
 // Хуучин Google Apps Script API (зөвхөн импортлоход хэрэглэнэ)
 const OLD_API = 'https://script.google.com/macros/s/AKfycby3_ydBjGzG_Arw-QZXBiTCiL0YeAbL4_xBCaB14SbVptlUZ1q6BICSX7HigPPc84Jf/exec';
-const MAX_VIDEO_MB = 200;  // storage.rules-тэй ижил
+// Зураг, видеог GitHub репоны media/ хавтсанд хадгалж GitHub Pages-ээр үнэгүй түгээнэ
+const MEDIA_REPO = 'govisaikhan/govisaikhan';
+const MEDIA_BRANCH = 'main';
+const SITE_URL = 'https://govisaikhan.mn/';
+const MAX_VIDEO_MB = 25;  // GitHub-ийн хязгаар болон репоны хэмжээг бодолцсон
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const storage = getStorage(app);
 // Таб хаахад автоматаар гарна
 setPersistence(auth, browserSessionPersistence);
 
@@ -81,8 +83,7 @@ const ERRORS = {
   'auth/requires-recent-login': 'Аюулгүй байдлын үүднээс дахин нэвтэрнэ үү.',
   'auth/operation-not-allowed': 'Firebase дээр TOTP 2FA идэвхжээгүй байна (README-г үзнэ үү).',
   'auth/unverified-email': 'Эхлээд имэйлээ баталгаажуулна уу.',
-  'permission-denied': 'Эрх хүрэлцэхгүй байна. firestore.rules / storage.rules дахь ADMIN_EMAIL-г шалгана уу.',
-  'storage/unauthorized': 'Файл байршуулах эрхгүй. storage.rules-г шалгана уу.'
+  'permission-denied': 'Эрх хүрэлцэхгүй байна. firestore.rules дахь админ имэйлийг шалгана уу.'
 };
 function errText(err) { return ERRORS[err?.code] || err?.message || 'Алдаа гарлаа'; }
 
@@ -111,6 +112,7 @@ function show(view) {
   ['loginView', 'enrollView', 'verifyView', 'dashView'].forEach(id => $('#' + id).classList.toggle('hidden', id !== view));
   $('#logoutBtn').classList.toggle('hidden', view === 'loginView');
   $('#importBtn').classList.toggle('hidden', view !== 'dashView');
+  $('#settingsBtn').classList.toggle('hidden', view !== 'dashView');
 }
 
 function showLoginStep(step) {
@@ -399,14 +401,14 @@ function drawPreview(key, kind) {
   const url = safeUrl($('#f_' + key).value, '');
   const box = $(`[data-preview="${key}"]`);
   if (!url) { box.innerHTML = ''; return; }
-  box.innerHTML = kind === 'image' ? `<img src="${esc(url)}" alt="">` : `<div style="max-width:420px">${videoEmbed(url)}</div>`;
+  box.innerHTML = kind === 'image' ? `<img src="${esc(previewUrl(url))}" alt="">` : `<div style="max-width:420px">${videoEmbed(previewUrl(url))}</div>`;
 }
 
 function galleryList(key) { return $('#f_' + key).value.split('\n').filter(Boolean); }
 
 function drawGallery(key) {
   $(`[data-gallery="${key}"]`).innerHTML = galleryList(key).map((u, i) => `
-    <div class="adm-gitem"><img src="${esc(safeUrl(u, ''))}" alt=""><button type="button" data-grm="${key}:${i}" aria-label="Устгах">✕</button></div>`).join('');
+    <div class="adm-gitem"><img src="${esc(previewUrl(safeUrl(u, '')))}" alt=""><button type="button" data-grm="${key}:${i}" aria-label="Устгах">✕</button></div>`).join('');
 }
 
 // Зургийг 1600px хүртэл багасгаж JPEG болгоно (GIF-ийг хэвээр)
@@ -427,17 +429,62 @@ function compressImage(file) {
   });
 }
 
+// GitHub токен Firestore-ийн config/github-д хадгалагдана (зөвхөн 2FA-тай админ уншина)
+let ghToken = null;
+async function getGhToken() {
+  if (ghToken) return ghToken;
+  const snap = await getDoc(doc(db, 'config', 'github'));
+  ghToken = snap.exists() ? snap.data().token : '';
+  return ghToken;
+}
+
+function toBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = () => reject(new Error('Файл уншиж чадсангүй'));
+    r.readAsDataURL(file);
+  });
+}
+
+// GitHub Contents API-аар media/ хавтсанд commit хийнэ. XHR нь илгээх явцыг харуулах боломжтой.
+function githubPut(path, content, token, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `https://api.github.com/repos/${MEDIA_REPO}/contents/${path}`);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+    xhr.setRequestHeader('Accept', 'application/vnd.github+json');
+    xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      if (xhr.status === 201 || xhr.status === 200) return resolve();
+      if (xhr.status === 401 || xhr.status === 403) return reject(new Error('GitHub токен хүчингүй эсвэл эрх хүрэлцэхгүй байна (Тохиргоо цэсийг шалгана уу).'));
+      if (xhr.status === 413 || xhr.status === 422) return reject(new Error('Файл хэт том байна.'));
+      reject(new Error('GitHub алдаа: ' + xhr.status));
+    };
+    xhr.onerror = () => reject(new Error('Сүлжээний алдаа.'));
+    xhr.send(JSON.stringify({ message: 'Медиа нэмэв: ' + path.split('/').pop(), content, branch: MEDIA_BRANCH }));
+  });
+}
+
 async function uploadFile(file, kind, onProgress) {
   if (kind === 'video' && file.size > MAX_VIDEO_MB * 1024 * 1024) {
     throw new Error(`Видео ${MAX_VIDEO_MB}MB-аас ихгүй байх ёстой. Том видеог YouTube/Facebook-т байршуулаад холбоосыг нь оруулна уу.`);
   }
+  const token = await getGhToken();
+  if (!token) { openSettings(); throw new Error('Эхлээд Тохиргоо цэсэнд GitHub токеноо оруулна уу.'); }
   const f = kind === 'video' ? file : await compressImage(file);
   const safe = f.name.toLowerCase().replace(/[^a-z0-9.\-]+/g, '_').slice(-60);
-  const task = uploadBytesResumable(ref(storage, `uploads/${state.type}/${Date.now()}-${safe}`), f, { contentType: f.type });
-  await new Promise((resolve, reject) => {
-    task.on('state_changed', s => onProgress && onProgress(s.bytesTransferred / s.totalBytes), reject, resolve);
-  });
-  return getDownloadURL(task.snapshot.ref);
+  const now = new Date();
+  const path = `media/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${Date.now()}-${safe}`;
+  await githubPut(path, await toBase64(f), token, onProgress);
+  return SITE_URL + path;
+}
+
+// Шинэ файл GitHub Pages дээр ~1 минутын дараа гарна. Тэр хүртэл урьдчилан харахад raw холбоос ашиглана.
+function previewUrl(url) {
+  return url.startsWith(SITE_URL + 'media/')
+    ? `https://raw.githubusercontent.com/${MEDIA_REPO}/${MEDIA_BRANCH}/${url.slice(SITE_URL.length)}`
+    : url;
 }
 
 function bindEditor() {
@@ -446,6 +493,7 @@ function bindEditor() {
     if (e.key !== 'Escape') return;
     if (!$('#editor').classList.contains('hidden')) closeEditor();
     $('#importer').classList.add('hidden');
+    $('#settings').classList.add('hidden');
   });
 
   $('#edFields').addEventListener('input', e => {
@@ -634,6 +682,37 @@ async function importFeedbackCsv(file) {
   }
 }
 
+// ===== Тохиргоо (GitHub токен) =====
+function openSettings() {
+  $('#settings').classList.remove('hidden');
+  $('#ghMsg').textContent = '';
+  getGhToken().then(t => { $('#ghState').textContent = t ? 'Токен хадгалагдсан ✓' : 'Токен оруулаагүй байна'; }).catch(() => {});
+}
+
+function bindSettings() {
+  const modal = $('#settings');
+  $('#settingsBtn').addEventListener('click', openSettings);
+  modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) modal.classList.add('hidden'); });
+  $('#ghForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const token = $('#ghToken').value.trim(), msg = $('#ghMsg'), btn = $('#ghSave');
+    busy(btn, true, 'Шалгаж байна...');
+    try {
+      // Токен энэ репод бичих эрхтэй эсэхийг шалгана
+      const r = await fetch(`https://api.github.com/repos/${MEDIA_REPO}`, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' } });
+      const repo = r.ok ? await r.json() : null;
+      if (!repo?.permissions?.push) throw new Error('Токен ' + MEDIA_REPO + ' репод бичих эрхгүй байна.');
+      await setDoc(doc(db, 'config', 'github'), { token, updatedAt: serverTimestamp() });
+      ghToken = token;
+      $('#ghForm').reset();
+      msg.className = 'text-sm text-green-600'; msg.textContent = 'Хадгалагдлаа ✓';
+      $('#ghState').textContent = 'Токен хадгалагдсан ✓';
+    } catch (err) {
+      msg.className = 'text-sm text-red-600'; msg.textContent = errText(err);
+    } finally { busy(btn, false); }
+  });
+}
+
 function bindImport() {
   const modal = $('#importer');
   $('#importBtn').addEventListener('click', () => modal.classList.remove('hidden'));
@@ -647,4 +726,5 @@ bindEnroll();
 bindList();
 bindEditor();
 bindImport();
+bindSettings();
 onAuthStateChanged(auth, user => route(user).catch(err => notify(errText(err), false)));

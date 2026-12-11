@@ -19,6 +19,7 @@
         <button id="themeToggle" class="icon-btn" aria-label="Toggle dark mode">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path></svg>
         </button>
+        <button id="settingsBtn" class="btn-outline text-sm hidden">Тохиргоо</button>
         <button id="importBtn" class="btn-outline text-sm hidden" title="Хуучин мэдээлэл импортлох">Импорт</button>
         <button id="logoutBtn" class="btn-outline text-sm hidden">Гарах</button>
       </div>
@@ -128,6 +129,31 @@
       <label class="btn-soft adm-sm adm-upload mt-3">CSV файл сонгох<input id="imCsv" type="file" accept=".csv,text/csv" hidden></label>
       <pre id="imLog" class="adm-log mt-5"></pre>
     </div>
+  </div>
+
+  <!-- Тохиргоо: зураг/видео хадгалах GitHub токен -->
+  <div id="settings" class="adm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="stTitle">
+    <form id="ghForm" class="adm-sheet card" style="max-width:600px">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="stTitle" class="text-xl font-extrabold">Зураг, видео хадгалах тохиргоо</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Хаах">✕</button>
+      </div>
+      <p class="text-sm text-gray-600 mt-3">Байршуулсан файлууд GitHub репоны <code>media/</code> хавтсанд хадгалагдаж govisaikhan.mn-ээр үнэгүй харагдана.</p>
+      <ol class="text-sm text-gray-600 mt-3 space-y-1 list-decimal pl-5">
+        <li><a class="text-blue-600 underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained token</a> үүсгэнэ.</li>
+        <li><b>Repository access</b>: Only select repositories → <b>govisaikhan/govisaikhan</b></li>
+        <li><b>Permissions → Contents</b>: Read and write</li>
+        <li>Үүссэн токеныг доор хуулна.</li>
+      </ol>
+      <p id="ghState" class="text-sm font-bold mt-4"></p>
+      <label class="adm-label mt-2">GitHub токен
+        <input id="ghToken" type="password" class="input w-full" placeholder="github_pat_..." autocomplete="off" required>
+      </label>
+      <div class="flex items-center gap-3 mt-4">
+        <button id="ghSave" class="btn-primary" type="submit">Хадгалах</button>
+        <span id="ghMsg" class="text-sm"></span>
+      </div>
+    </form>
   </div>
 
   <div id="admToast" class="adm-toast" role="status"></div>

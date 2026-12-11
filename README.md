@@ -1,85 +1,62 @@
 # govisaikhan.mn
 
-GitHub Pages дээр байрладаг статик сайт. Мэдээлэл нь **Firebase** (Firestore + Storage)-д хадгалагдана.
+GitHub Pages дээр байрладаг статик сайт. Бүрэн **үнэгүй** ажиллана:
+
+| Юу | Хаана | Төлбөр |
+|---|---|---|
+| Мэдээ, төсөл, видео, санал | Firebase Firestore (`govisaikhan-mn`, Spark багц) | Үнэгүй |
+| Админ нэвтрэлт + 2FA | Firebase Authentication (TOTP) | Үнэгүй |
+| Зураг, видео файл | Энэ репоны `media/` хавтас → GitHub Pages | Үнэгүй |
 
 | Хэсэг | Файл |
 |---|---|
-| Нийтийн хуудсууд | `index.html`, `news.html`, `projects.html`, `reels.html`, ... (`assets/app.js` нь Firestore REST-ээр уншина) |
+| Нийтийн хуудсууд | `index.html`, `news.html`, `projects.html`, ... (`assets/app.js` нь Firestore REST-ээр уншина) |
 | Админ удирдлага | `admin.html`, `assets/admin.js`, `assets/admin.css` |
-| Хамгаалалтын дүрэм | `firestore.rules`, `storage.rules` |
+| Хамгаалалтын дүрэм | `firestore.rules` |
 | Facebook share хуудас | `scripts/build-share-pages.mjs`, `.github/workflows/share-pages.yml` → `n/<id>.html` |
 
-## 1. Firebase төсөл үүсгэх
+## Админ хэрэглэх
 
-1. https://console.firebase.google.com → **Add project**.
-2. **Upgrade → Blaze** (зураг, видео хадгалах Storage-д шаардлагатай; 5GB хүртэл үнэгүй).
-   **Budget alert** (жишээ нь $5) тохируулж зардлаа хянаарай.
-3. **Build → Firestore Database → Create database** (байршил: `asia-east2` эсвэл ойр бүс, *production mode*).
-4. **Build → Storage → Get started**.
-5. **Project settings → Your apps → Web (`</>`)** → апп бүртгүүлээд гарсан `firebaseConfig`-ийг
-   `assets/app.js`-ийн дээд хэсгийн `FIREBASE_CONFIG`-д хуулна.
+1. `https://govisaikhan.mn/admin.html` → имэйл, нууц үг → Authenticator аппын 6 оронтой код.
+   - Анх удаа: имэйлээ бичээд **Нууц үг тохируулах** дарж имэйлээр ирсэн холбоосоор нууц үгээ тохируулна.
+     Нэвтэрмэгц QR код гарна → Google Authenticator / Microsoft Authenticator-оор уншуулна.
+2. **Тохиргоо** → GitHub fine-grained токен (зөвхөн `govisaikhan/govisaikhan`, *Contents: Read and write*).
+   Зураг, видео байршуулахад хэрэгтэй. Токен Firestore-д хадгалагдах ба зөвхөн 2FA-тай админ уншина.
+3. **Импорт** → хуучин Google Sheets-ийн мэдээ, төсөл, видеог Firestore руу хуулна (дахин дарахад давхардахгүй).
+   Саналуудыг Sheet-ээс *File → Download → CSV* хийж оруулна.
 
-## 2. Нэвтрэлт + 2FA
+Шинээр байршуулсан зураг сайт дээр ~1 минутын дараа харагдана (GitHub Pages шинэчлэгдэх хугацаа).
+Видео 25MB хүртэл; түүнээс том бол YouTube / Facebook-т байршуулаад холбоосыг нь оруулна.
 
-1. **Build → Authentication → Get started → Sign-in method → Email/Password**-г идэвхжүүлнэ.
-2. **Authentication → Settings → Upgrade to Identity Platform** (TOTP 2FA-д шаардлагатай).
-3. **Authentication → Settings → Multi-factor authentication** → **TOTP**-г идэвхжүүлнэ.
-   Хэрэв консол дээр TOTP сонголт харагдахгүй бол README-ийн доод хэсгийн командыг ажиллуулна.
-4. **Authentication → Settings → User actions** → **Enable create (sign-up)**-г **унтраана** (гадны хүн бүртгүүлэхээс хамгаална).
-5. **Authentication → Settings → Authorized domains** → `govisaikhan.mn` нэмнэ.
-6. **Authentication → Users → Add user** → админы имэйл, хүчтэй нууц үг.
+## Хамгаалалт
 
-## 3. Хамгаалалтын дүрэм (rules)
+- `firestore.rules`: зөвхөн **имэйл баталгаажсан + жагсаалтад байгаа + TOTP 2FA-аар нэвтэрсэн** хэрэглэгч бичнэ.
+  Ноорог мэдээ олон нийтэд харагдахгүй; санал болон `config/` зөвхөн админд.
+- Админ нэмэх: `firestore.rules` доторх `request.auth.token.email in [...]` жагсаалтад имэйл нэмээд
+  `firebase deploy --only firestore:rules`, мөн Firebase Console → Authentication → Users → Add user.
+- Гадны хүн бүртгүүлэх боломжгүй (sign-up хаалттай).
 
-`firestore.rules` болон `storage.rules` доторх `ADMIN_EMAIL`-ийг админы имэйлээр солиод:
+## Facebook share
 
-- **Firestore → Rules** таб руу `firestore.rules`-ийн агуулгыг хуулж **Publish**
-- **Storage → Rules** таб руу `storage.rules`-ийн агуулгыг хуулж **Publish**
+Мэдээ бүр дээр **Хуваалцах** товч байна. GitHub Action 15 минут тутам мэдээ бүрд OG tag-тай `n/<id>.html` үүсгэнэ.
+Шууд хуваалцах бол **Actions → Facebook share хуудас шинэчлэх → Run workflow**.
+Репоны **Settings → Actions → General → Workflow permissions** → **Read and write permissions** байх ёстой.
 
-(Эсвэл Firebase CLI: `firebase deploy --only firestore:rules,storage`)
-
-Дүрэм нь зөвхөн **имэйл баталгаажсан + жагсаалтад байгаа + TOTP 2FA-аар нэвтэрсэн** хэрэглэгчид бичих эрх өгнө.
-Ноорог мэдээ олон нийтэд харагдахгүй. Иргэдийн саналыг зөвхөн админ уншина.
-
-## 4. Анх нэвтрэх
-
-1. `https://govisaikhan.mn/admin.html` → имэйл, нууц үг.
-2. Имэйл баталгаажуулах холбоос ирнэ → дарна → дахин нэвтэрнэ.
-3. QR код гарна → Google Authenticator / Microsoft Authenticator-оор уншуулж, 6 оронтой кодыг оруулна.
-4. Дахин нэвтэрнэ (одоо нууц үг + 2FA код асууна).
-
-## 5. Хуучин мэдээллийг шилжүүлэх
-
-Админ хэсгийн **Импорт** товч:
-- **Мэдээ, төсөл, видео импортлох** — хуучин Google Apps Script-ээс бүгдийг Firestore руу хуулна. Дахин дарахад давхардахгүй.
-- **Санал** — Google Sheet-ийн Feedback табыг *File → Download → CSV* хийгээд оруулна.
-
-Импорт амжилттай болсныг шалгах хүртэл Google Sheet-ийг устгахгүй байх нь зөв.
-
-## 6. Facebook share
-
-Мэдээ бүр дээр **Хуваалцах** товч байна. Facebook JavaScript ажиллуулдаггүй тул GitHub Action 15 минут тутам
-мэдээ бүрд OG tag-тай `n/<id>.html` хуудас үүсгэнэ. Шууд хуваалцах бол **Actions → Facebook share хуудас шинэчлэх → Run workflow**.
-
-Репоны **Settings → Actions → General → Workflow permissions** → **Read and write permissions**.
-
-## 7. GitHub Pages
+## GitHub Pages
 
 **Settings → Pages → Source: Deploy from a branch → `main` / root**. `CNAME` файлд `govisaikhan.mn` тохируулагдсан.
 
----
+## Firebase тохиргоо (лавлагаа)
 
-### TOTP 2FA, бүртгэл хаах, домэйн — Cloud Shell-ийн нэг команд
-
-https://shell.cloud.google.com/?project=govisaikhan-mn нээгээд доорхыг хуулж ажиллуулна:
+Төсөл `govisaikhan-mn` дээр дараах тохиргоо хийгдсэн. Шинэ төсөлд дахин хийх бол
+https://shell.cloud.google.com/?project=PROJECT_ID дээр:
 
 ```bash
 P=govisaikhan-mn; T=$(gcloud auth print-access-token)
 H=(-H "Authorization: Bearer $T" -H "Content-Type: application/json" -H "X-Goog-User-Project: $P")
-# 1) Identity Platform идэвхжүүлэх
 curl -s -X POST "https://identitytoolkit.googleapis.com/v2/projects/$P/identityPlatform:initializeAuth" "${H[@]}" -d '{}'
-# 2) TOTP 2FA асаах, гадны бүртгэл хаах, домэйн нэмэх
-curl -s -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=mfa,client.permissions.disabledUserSignup,authorizedDomains" "${H[@]}"   -d '{"mfa":{"state":"ENABLED","providerConfigs":[{"state":"ENABLED","totpProviderConfig":{"adjacentIntervals":1}}]},
+curl -s -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=mfa,client.permissions.disabledUserSignup,authorizedDomains" "${H[@]}" \
+  -d '{"mfa":{"state":"ENABLED","providerConfigs":[{"state":"ENABLED","totpProviderConfig":{"adjacentIntervals":1}}]},
        "client":{"permissions":{"disabledUserSignup":true}},
        "authorizedDomains":["localhost","govisaikhan-mn.firebaseapp.com","govisaikhan-mn.web.app","govisaikhan.mn","www.govisaikhan.mn"]}'
 ```
