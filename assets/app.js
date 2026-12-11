@@ -1,6 +1,13 @@
-const API_BASE = 'https://script.google.com/macros/s/AKfycby3_ydBjGzG_Arw-QZXBiTCiL0YeAbL4_xBCaB14SbVptlUZ1q6BICSX7HigPPc84Jf/exec';
-
-
+// ===== Firebase тохиргоо =====
+// Firebase Console → Project settings → Your apps → Web app → SDK setup and configuration
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyCQUm0MwzFqbjn4ZWhjyFFuzmtmUeLVPho',
+  authDomain: 'govisaikhan-mn.firebaseapp.com',
+  projectId: 'govisaikhan-mn',
+  storageBucket: 'govisaikhan-mn.firebasestorage.app',
+  messagingSenderId: '232510767810',
+  appId: '1:232510767810:web:67eec0f388413cf664715b'
+};
 
 // ===== Helpers =====
 const $ = (s, r=document) => r.querySelector(s);
@@ -29,23 +36,114 @@ function toast(msgEl, text, ok=true){
   setTimeout(() => { msgEl.textContent = ''; }, 5000);
 }
 
-// --- 2. Сүлжээний функцүүд (Энд оруулна) ---
-async function getJSON(url) {
-  const r = await fetch(url, { method: 'GET' });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+// HTML-д оруулахын өмнө тэмдэгтүүдийг аюулгүй болгоно
+function esc(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// Зөвхөн http(s) холбоос зөвшөөрнө
+function safeUrl(u, fallback='#'){
+  const s = String(u || '').trim();
+  return /^https?:\/\//i.test(s) ? s : fallback;
 }
 
-async function postJSON(url, payload) {
-  const r = await fetch(url, {
-    method: 'POST',
-    // 'application/json' биш 'text/plain' ашиглаж CORS-оос зайлсхийнэ
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, 
-    body: JSON.stringify(payload)
-  });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+// --- 2. Firestore (REST) ---
+// Нийтийн хуудсууд SDK ачаалалгүй Firestore REST API-аар уншина
+const FS_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`;
+
+function fsValue(v){
+  if ('stringValue' in v) return v.stringValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fsValue);
+  if ('mapValue' in v) return fsFields(v.mapValue.fields);
+  return null;
 }
+function fsFields(f){
+  const o = {};
+  Object.keys(f || {}).forEach(k => { o[k] = fsValue(f[k]); });
+  return o;
+}
+
+// news/reels: огноогоор шинэ нь эхэндээ, projects: order-оор
+function sortItems(coll, rows){
+  if (coll === 'projects') return rows.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+// Нэг хуудсанд ижил цуглуулгыг олон удаа татахгүйн тулд хадгална
+const _fsCache = {};
+function fsGet(coll){
+  if (!_fsCache[coll]) {
+    const query = { from: [{ collectionId: coll }], limit: 1000 };
+    // Нийтлэгдээгүй (ноорог) бичлэгийг дүрмээр хаасан тул шүүлтүүр заавал хэрэгтэй
+    if (coll !== 'projects') query.where = { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } };
+    _fsCache[coll] = fetch(`${FS_BASE}:runQuery?key=${FIREBASE_CONFIG.apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: query })
+    }).then(r => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(rows => {
+      const data = rows.filter(x => x.document).map(x => ({ id: x.document.name.split('/').pop(), ...fsFields(x.document.fields) }));
+      return { ok: true, data: sortItems(coll, data) };
+    }).catch(e => { delete _fsCache[coll]; throw e; });
+  }
+  return _fsCache[coll];
+}
+
+// Санал илгээх: createdAt-ийг серверийн цагаар тавина (дүрэм үүнийг шалгана)
+async function submitFeedbackFs(p){
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join('');
+  const fields = {
+    name: { stringValue: String(p.name || '').trim().slice(0, 100) },
+    phone: { stringValue: String(p.phone || '').trim().slice(0, 30) },
+    email: { stringValue: String(p.email || '').trim().slice(0, 120) },
+    message: { stringValue: String(p.message || '').trim().slice(0, 3000) },
+    page: { stringValue: String(p.page || '').slice(0, 200) },
+    rating: { integerValue: String(Math.min(5, Math.max(1, Number(p.rating) || 5))) }
+  };
+  const r = await fetch(`${FS_BASE}:commit?key=${FIREBASE_CONFIG.apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ writes: [{
+      update: { name: `projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/feedback/${id}`, fields },
+      updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+      currentDocument: { exists: false }
+    }] })
+  });
+  return { ok: r.ok };
+}
+
+// ===== Facebook share =====
+// n/<id>.html нь GitHub Actions-ээр үүсгэгддэг, Facebook-т зориулсан OG tag-тай хуудас
+function newsPageUrl(id){ return new URL('./news.html?id=' + encodeURIComponent(id), location.href).href; }
+function newsShareUrl(id){ return new URL('./n/' + encodeURIComponent(id) + '.html', location.href).href; }
+
+function shareFacebook(id){
+  const win = window.open('about:blank', 'fbshare', 'width=640,height=560');
+  const open = url => {
+    const fb = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url);
+    if (win) win.location.href = fb; else location.href = fb;
+  };
+  // Хуудас хараахан үүсээгүй бол энгийн холбоосоор хуваалцана
+  fetch(newsShareUrl(id), { method: 'HEAD' })
+    .then(r => open(r.ok ? newsShareUrl(id) : newsPageUrl(id)))
+    .catch(() => open(newsPageUrl(id)));
+}
+
+const FB_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07"/></svg>`;
+
+function fbButton(id){
+  return `<button type="button" class="fb-share" data-share="${esc(id)}" title="Facebook-т хуваалцах">${FB_ICON}<span>Хуваалцах</span></button>`;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-share]');
+  if (b) { e.preventDefault(); shareFacebook(b.getAttribute('data-share')); }
+});
 
 // ===== Theme =====
 function initTheme(){
@@ -113,7 +211,7 @@ const I18N = {
     featured_title:"Featured Projects", featured_all:"View all →", latest_news:"Latest News", latest_news_desc:"Newest posts are pulled from the news page.", see_all_news:"View all →",
     projects_title:"Projects", projects_desc:"Data is loading",
     all_categories:"All categories", all_status:"All status", view_grid:"Grid", view_list:"List",
-    news_title:"News & Updates", news_desc:"Pulled from Sheets with skeleton loading.",
+    news_title:"News & Updates", news_desc:"Loading...",
     tab_news:"News", tab_feedback:"Feedback",
     no_results:"No results.", all:"All",
     search:"Search...", name_ph:"Name *", phone_ph:"Phone *", email_ph:"Email",
@@ -194,20 +292,83 @@ function projectSkeletonList(n=6){
 }
 
 // ===== News card template =====
+function hasDetail(item){
+  return !!(item.id && (item.body || (item.gallery && item.gallery.length) || item.video));
+}
+
 function newsCard(item) {
-  const img = item.image || 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1200&auto=format&fit=crop';
-  const link = item.link || '#';
-  const date = item.date || '';
+  const img = safeUrl(item.image, 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1200&auto=format&fit=crop');
+  const detail = hasDetail(item);
+  const link = detail ? './news.html?id=' + encodeURIComponent(item.id) : safeUrl(item.link);
+  const target = detail ? '' : ' target="_blank" rel="noopener"';
   return `
   <article class="news-card">
-    <img class="news-cover" src="${img}" alt="cover">
+    <a href="${esc(link)}"${target}><img class="news-cover" src="${esc(img)}" alt="${esc(item.title || 'cover')}" loading="lazy"></a>
     <div class="news-body">
-      <div class="news-meta">${date} • ${item.category || 'Мэдээ'}</div>
-      <h3 class="news-title mt-1">${item.title || 'Гарчиг'}</h3>
-      <p class="text-gray-600 mt-2">${item.summary || ''}</p>
-      <a class="inline-block mt-3 text-blue-600 font-semibold" href="${link}" target="_blank" rel="noopener">Дэлгэрэнгүй →</a>
+      <div class="news-meta">${esc(item.date)} • ${esc(item.category || 'Мэдээ')}</div>
+      <h3 class="news-title mt-1">${esc(item.title || 'Гарчиг')}</h3>
+      <p class="text-gray-600 mt-2">${esc(item.summary)}</p>
+      <div class="flex items-center justify-between gap-3 mt-3">
+        <a class="text-blue-600 font-semibold" href="${esc(link)}"${target}>Дэлгэрэнгүй →</a>
+        ${item.id ? fbButton(item.id) : ''}
+      </div>
     </div>
   </article>`;
+}
+
+// ===== News detail (news.html?id=...) =====
+function videoEmbed(url){
+  const u = safeUrl(url, '');
+  if (!u) return '';
+  const yt = u.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([^&?\/\s]+)/);
+  const drive = u.match(/drive\.google\.com\/file\/d\/([^\/?]+)/);
+  let src = '';
+  if (yt) src = `https://www.youtube.com/embed/${yt[1]}?rel=0`;
+  else if (drive) src = `https://drive.google.com/file/d/${drive[1]}/preview`;
+  else if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(u)) return `<video class="detail-video" src="${esc(u)}" controls playsinline preload="metadata"></video>`;
+  else src = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(u)}&show_text=false`;
+  return `<div class="detail-video"><iframe src="${esc(src)}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; web-share"></iframe></div>`;
+}
+
+function bodyHtml(text){
+  // Догол мөр бүрийг <p> болгож, холбоосыг идэвхтэй болгоно
+  return String(text || '').split(/\n{2,}/).map(p =>
+    '<p>' + esc(p).replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>') + '</p>'
+  ).join('');
+}
+
+async function loadNewsDetail(){
+  const box = $('#newsDetail');
+  const id = new URLSearchParams(location.search).get('id');
+  if (!box || !id) return false;
+  $$('.tabs, .tab-pane').forEach(el => { el.style.display = 'none'; });
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="skel" style="height:360px"></div>`;
+  try {
+    const res = await fsGet('news');
+    const it = (res?.data ?? []).find(x => String(x.id) === id);
+    if (!it) { box.innerHTML = `<p class="text-gray-500">Мэдээ олдсонгүй. <a class="text-blue-600" href="./news.html">← Бүх мэдээ</a></p>`; return true; }
+    document.title = it.title + ' — М.Говьсайхан';
+    const gallery = (it.gallery || []).map(safeUrl).filter(u => u !== '#');
+    box.innerHTML = `
+      <a class="text-sm font-semibold text-blue-600" href="./news.html">← Бүх мэдээ</a>
+      <article class="card detail mt-4">
+        <div class="news-meta">${esc(it.date)} • ${esc(it.category || 'Мэдээ')}</div>
+        <h1 class="text-2xl md:text-4xl font-extrabold mt-2 leading-tight">${esc(it.title)}</h1>
+        <div class="mt-4">${fbButton(it.id)}</div>
+        ${it.image ? `<img class="detail-cover mt-5" src="${esc(safeUrl(it.image))}" alt="${esc(it.title)}">` : ''}
+        ${it.summary ? `<p class="detail-lead mt-5">${esc(it.summary)}</p>` : ''}
+        <div class="detail-body mt-4">${bodyHtml(it.body)}</div>
+        ${it.video ? `<div class="mt-6">${videoEmbed(it.video)}</div>` : ''}
+        ${gallery.length ? `<div class="detail-gallery mt-6">${gallery.map(g => `<a href="${esc(g)}" target="_blank" rel="noopener"><img src="${esc(g)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
+        ${safeUrl(it.link) !== '#' ? `<a class="inline-block mt-6 text-blue-600 font-semibold" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">Эх сурвалж →</a>` : ''}
+        <div class="mt-8 pt-5 border-t border-gray-100 flex items-center gap-3"><span class="text-sm text-gray-500">Энэ мэдээг хуваалцах:</span>${fbButton(it.id)}</div>
+      </article>`;
+  } catch (e) {
+    console.error(e);
+    box.innerHTML = `<p class="text-gray-500">Мэдээлэл татахад алдаа гарлаа.</p>`;
+  }
+  return true;
 }
 
 // ===== Pagination =====
@@ -260,14 +421,14 @@ async function loadNews(){
   try{
     const q = $('#q')?.value?.trim()?.toLowerCase() || '';
     const catVal = $('#cat')?.value || '';
-    const res = await getJSON(`${API_BASE}?action=listNews`);
+    const res = await fsGet('news');
     const all = res?.data ?? [];
     // categories
     const cats = Array.from(new Set(all.map(x => x.category).filter(Boolean)));
     if($('#cat')){
       const lang = localStorage.getItem('lang') || 'mn';
       const allTxt = I18N[lang].all;
-      $('#cat').innerHTML = `<option value="">${allTxt}</option>` + cats.map(c => `<option ${c===catVal?'selected':''}>${c}</option>`).join('');
+      $('#cat').innerHTML = `<option value="">${allTxt}</option>` + cats.map(c => `<option ${c===catVal?'selected':''}>${esc(c)}</option>`).join('');
     }
     // filter
     const items = all.filter(x => (catVal ? x.category===catVal : true))
@@ -298,14 +459,14 @@ async function loadProjects(){
     const q = $('#p_q')?.value?.trim()?.toLowerCase() || '';
     const catVal = $('#p_cat')?.value || '';
     const statusVal = $('#p_status')?.value || '';
-    const res = await getJSON(`${API_BASE}?action=listProjects`);
+    const res = await fsGet('projects');
     const all = res?.data ?? [];
     // fill cats
     const cats = Array.from(new Set(all.map(x => x.category).filter(Boolean)));
     if($('#p_cat')){
       const lang = localStorage.getItem('lang') || 'mn';
       const allTxt = I18N[lang].all_categories;
-      $('#p_cat').innerHTML = `<option value="">${allTxt}</option>` + cats.map(c => `<option ${c===catVal?'selected':''}>${c}</option>`).join('');
+      $('#p_cat').innerHTML = `<option value="">${allTxt}</option>` + cats.map(c => `<option ${c===catVal?'selected':''}>${esc(c)}</option>`).join('');
     }
     // filter
     const items = all.filter(x => (catVal ? x.category===catVal : true))
@@ -331,30 +492,30 @@ async function loadProjects(){
 }
 
 function projectCard(p){
-  const img = p.cover || 'https://images.unsplash.com/photo-1494526585095-c41746248156?q=80&w=1200&auto=format&fit=crop';
-  const link = p.link || '#';
+  const img = safeUrl(p.cover, 'https://images.unsplash.com/photo-1494526585095-c41746248156?q=80&w=1200&auto=format&fit=crop');
+  const link = safeUrl(p.link);
   return `
   <article class="news-card">
-    <img class="news-cover" src="${img}" alt="${p.title||'project'}">
+    <img class="news-cover" src="${esc(img)}" alt="${esc(p.title||'project')}" loading="lazy">
     <div class="news-body">
-      <div class="news-meta">${p.startDate||''} • ${p.status||''} • ${p.category||''}</div>
-      <h3 class="news-title mt-1">${p.title || 'Project'}</h3>
-      <p class="text-gray-600 mt-2">${p.location || ''}</p>
-      <a class="inline-block mt-3 text-blue-600 font-semibold" href="${link}" target="_blank" rel="noopener">Дэлгэрэнгүй →</a>
+      <div class="news-meta">${esc(p.startDate)} • ${esc(p.status)} • ${esc(p.category)}</div>
+      <h3 class="news-title mt-1">${esc(p.title || 'Project')}</h3>
+      <p class="text-gray-600 mt-2">${esc(p.location)}</p>
+      <a class="inline-block mt-3 text-blue-600 font-semibold" href="${esc(link)}" target="_blank" rel="noopener">Дэлгэрэнгүй →</a>
     </div>
   </article>`;
 }
 
 function projectRow(p){
-  const img = p.cover || 'https://images.unsplash.com/photo-1494526585095-c41746248156?q=80&w=1200&auto=format&fit=crop';
-  const link = p.link || '#';
+  const img = safeUrl(p.cover, 'https://images.unsplash.com/photo-1494526585095-c41746248156?q=80&w=1200&auto=format&fit=crop');
+  const link = safeUrl(p.link);
   return `
   <div class="row">
-    <img src="${img}" alt="${p.title||'project'}"/>
-    <div class="font-bold">${p.title || 'Project'} <div class="text-sm text-gray-500">${p.location||''}</div></div>
-    <div class="text-sm">${p.category||''}</div>
-    <div class="text-sm">${p.status||''}</div>
-    <div class="text-right"><a class="text-blue-600 font-semibold" href="${link}" target="_blank" rel="noopener">Link</a></div>
+    <img src="${esc(img)}" alt="${esc(p.title||'project')}"/>
+    <div class="font-bold">${esc(p.title || 'Project')} <div class="text-sm text-gray-500">${esc(p.location)}</div></div>
+    <div class="text-sm">${esc(p.category)}</div>
+    <div class="text-sm">${esc(p.status)}</div>
+    <div class="text-right"><a class="text-blue-600 font-semibold" href="${esc(link)}" target="_blank" rel="noopener">Link</a></div>
   </div>`;
 }
 
@@ -364,7 +525,7 @@ async function loadFeatured(){
   if(!el) return;
   el.innerHTML = projectSkeletonGrid(3);
   try{
-    const res = await getJSON(`${API_BASE}?action=listProjects`);
+    const res = await fsGet('projects');
     const items = (res?.data ?? []).filter(x => x.featured === true).slice(0,3);
     if(items.length === 0){ el.innerHTML = ''; return; }
     el.innerHTML = items.map(projectCard).join('');
@@ -423,14 +584,8 @@ function bindFeedback(){
         return;
       }
       
-      // API руу илгээх
-      const res = await postJSON(API_BASE, { 
-        action: 'submitFeedback', 
-        payload: { 
-          ...payload, 
-          page: location.pathname 
-        } 
-      });
+      // Firestore руу илгээх
+      const res = await submitFeedbackFs({ ...payload, page: location.pathname });
       
       if(res.ok){
         // Формыг цэвэрлэх
@@ -447,17 +602,12 @@ function bindFeedback(){
         
         toast(msg, lang === 'mn' ? 'Санал амжилттай илгээгдлээ.' : 'Feedback submitted successfully.', true);
       } else {
-        toast(msg, res.message || (lang === 'mn' ? 'Алдаа гарлаа.' : 'Error occurred.'), false);
+        toast(msg, lang === 'mn' ? 'Алдаа гарлаа. Талбаруудаа шалгана уу.' : 'Error occurred.', false);
       }
     } catch(err) {
       console.error('Feedback error:', err);
       
-      // API_BASE URL шалгах
-      if (!API_BASE || API_BASE.includes('AKfycbxGAbzrXcMM-f0dj0enI_5kQmamH95r5oTS9jbfhbj_zdD72ndEimkvPzXiJc9qAQbE')) {
-        toast(msg, lang === 'mn' ? 'API холболтын тохиргоог шалгана уу!' : 'Please check API configuration!', false);
-      } else {
-        toast(msg, lang === 'mn' ? 'Сүлжээний алдаа.' : 'Network error.', false);
-      }
+      toast(msg, lang === 'mn' ? 'Сүлжээний алдаа.' : 'Network error.', false);
     } finally { 
       btn.disabled = false; 
       btn.textContent = sendingText; 
@@ -495,7 +645,7 @@ function initProjectViewToggle(){
   });
 }
 
-// ===== Facebook Reels (from Google Sheets) — robust with fallbacks =====
+// ===== Facebook Reels (Firestore) — robust with fallbacks =====
 function reelsSkeleton(n=3){
   return Array.from({length:n}).map(() => `
     <article class="news-card">
@@ -512,8 +662,24 @@ const REEL_H = 'clamp(420px,65vw,600px)';
 
 function renderReel(url, title=''){
   try{
-    const safeTitle = title ? title.replace(/"/g,'&quot;') : '';
+    url = safeUrl(url, '');
+    if(!url) return '';
+    title = esc(title);
+    const safeTitle = title;
     const wrap = `position:relative;height:${REEL_H};border-radius:1rem;overflow:hidden`;
+
+    // Google Drive (админаас байршуулсан видео)
+    const driveMatch = url.match(/drive\.google\.com\/file\/d\/([^\/?]+)/);
+    if(driveMatch){
+      return `
+        <article class="news-card">
+          <div style="${wrap}">
+            <iframe src="https://drive.google.com/file/d/${encodeURIComponent(driveMatch[1])}/preview" style="position:absolute;inset:0;width:100%;height:100%;border:none"
+              allowfullscreen allow="autoplay; picture-in-picture" title="${safeTitle || 'Видео'}"></iframe>
+          </div>
+          ${title ? `<div class="news-body"><div class="news-title mt-2">${title}</div></div>` : ''}
+        </article>`;
+    }
 
     // YouTube
     const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([^&?\/\s]+)/);
@@ -589,7 +755,7 @@ function filterNewsAsReels(items){
 
 async function tryListReels(){
   try{
-    const r = await getJSON(`${API_BASE}?action=listReels`);
+    const r = await fsGet('reels');
     if(r && r.data && r.data.length){
       return r.data.filter(x => x && x.url).map(x => ({url:x.url, title:x.title || ''}));
     }
@@ -599,7 +765,7 @@ async function tryListReels(){
 
 async function tryNewsFallback(){
   try{
-    const r = await getJSON(`${API_BASE}?action=listNews`);
+    const r = await fsGet('news');
     return filterNewsAsReels(r && r.data ? r.data : []);
   }catch(e){ return []; }
 }
@@ -628,7 +794,7 @@ async function loadReelsFromSheet(){
   // skeleton
   grid.innerHTML = reelsSkeleton(3);
 
-  // 1) Sheets: listReels
+  // 1) Firestore: reels
   let items = await tryListReels();
 
   // 2) Fallback: News дотроос FB reel/video холбоос
@@ -663,24 +829,10 @@ async function loadHomeNews(){
   if(!el) return;
   el.innerHTML = newsSkeleton(3);
   try{
-    const res = await getJSON(`${API_BASE}?action=listNews`);
+    const res = await fsGet('news');
     const items = (res?.data ?? []).slice(0,3);
     if(items.length === 0){ el.innerHTML = ''; return; }
-    el.innerHTML = items.map(item => {
-      const img = item.image || 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?q=80&w=1200&auto=format&fit=crop';
-      const link = item.link || '#';
-      const date = item.date || '';
-      return `
-      <article class="news-card">
-        <img class="news-cover" src="${img}" alt="cover">
-        <div class="news-body">
-          <div class="news-meta">${date} • ${item.category || 'Мэдээ'}</div>
-          <h3 class="news-title mt-1">${item.title || 'Гарчиг'}</h3>
-          <p class="text-gray-600 mt-2">${item.summary || ''}</p>
-          <a class="inline-block mt-3 text-blue-600 font-semibold" href="${link}" target="_blank" rel="noopener">Дэлгэрэнгүй →</a>
-        </div>
-      </article>`;
-    }).join('');
+    el.innerHTML = items.map(newsCard).join('');
   }catch(e){
     console.error(e);
     el.innerHTML = '';
@@ -697,7 +849,7 @@ async function loadCategoryNews(categories, gridId){
     : [categories.trim().toLowerCase()];
   el.innerHTML = newsSkeleton(3);
   try{
-    const res = await getJSON(`${API_BASE}?action=listNews`);
+    const res = await fsGet('news');
     const all = res?.data ?? [];
     const items = all
       .filter(x => {
@@ -752,7 +904,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#p_status')?.addEventListener('change', loadProjects);
 
   // Load data
-  loadNews();
+  loadNewsDetail().then(isDetail => { if(!isDetail) loadNews(); });
   loadProjects();
   loadFeatured();
   loadReelsFromSheet();

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="robots" content="noindex, nofollow">
+  <title>Админ — М.Говьсайхан</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <link rel="stylesheet" href="./assets/admin.css">
+  <link rel="icon" type="image/x-icon" href="https://cdn-icons-png.flaticon.com/128/3281/3281289.png">
+</head>
+<body class="bg-gray-50 text-gray-800" style="font-family: 'Manrope', system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial;">
+  <header class="sticky top-0 z-30 header-colored">
+    <div class="max-w-7xl mx-auto px-5 py-4 flex items-center justify-between gap-3">
+      <a href="./" class="font-extrabold text-white text-base tracking-tight">М.ГОВЬСАЙХАН <span class="adm-tag">АДМИН</span></a>
+      <div class="flex items-center gap-2">
+        <button id="themeToggle" class="icon-btn" aria-label="Toggle dark mode">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path></svg>
+        </button>
+        <button id="importBtn" class="btn-outline text-sm hidden" title="Хуучин мэдээлэл импортлох">Импорт</button>
+        <button id="logoutBtn" class="btn-outline text-sm hidden">Гарах</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Нэвтрэх -->
+  <main id="loginView" class="adm-center hidden">
+    <form id="loginForm" class="card adm-login">
+      <div class="adm-lock">🔒</div>
+      <h1 class="text-2xl font-extrabold text-center">Админ нэвтрэх</h1>
+      <p class="text-sm text-gray-500 text-center mt-1">Имэйл болон нууц үгээ оруулна уу</p>
+      <label class="adm-label mt-6">Имэйл
+        <input id="lgEmail" type="email" class="input w-full" autocomplete="username" required>
+      </label>
+      <label class="adm-label mt-4">Нууц үг
+        <input id="lgPass" type="password" class="input w-full" autocomplete="current-password" required>
+      </label>
+      <button id="lgBtn" class="btn-primary w-full mt-6" type="submit">Үргэлжлүүлэх</button>
+      <p class="text-sm text-center mt-3 adm-msg" role="alert"></p>
+      <p class="text-xs text-center mt-4"><a href="#" id="resetLink" class="underline text-gray-400">Нууц үг тохируулах / мартсан</a></p>
+    </form>
+
+    <form id="codeForm" class="card adm-login hidden">
+      <div class="adm-lock">📱</div>
+      <h1 class="text-2xl font-extrabold text-center">Баталгаажуулах код</h1>
+      <p class="text-sm text-gray-500 text-center mt-1">Authenticator аппын 6 оронтой кодыг оруулна уу</p>
+      <input id="lgCode" class="input w-full adm-code mt-6" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" placeholder="000000" aria-label="Баталгаажуулах код" required>
+      <button id="codeBtn" class="btn-primary w-full mt-6" type="submit">Нэвтрэх</button>
+      <p class="text-sm text-center mt-3 adm-msg" role="alert"></p>
+      <p class="text-xs text-center mt-4"><a href="#" data-restart class="underline text-gray-400">← Буцах</a></p>
+    </form>
+  </main>
+
+  <!-- 2FA анх бүртгүүлэх -->
+  <main id="enrollView" class="adm-center hidden">
+    <form id="enrollForm" class="card adm-login" style="max-width:480px">
+      <h1 class="text-2xl font-extrabold">2FA тохируулах</h1>
+      <p class="text-sm text-gray-600 mt-2">Админ хэсэгт хоёр шатлалт баталгаажуулалт заавал шаардлагатай.
+        Google Authenticator эсвэл Microsoft Authenticator аппаар доорх QR кодыг уншуулна уу.</p>
+      <div id="qrBox" class="adm-qr mt-5"></div>
+      <p class="text-xs text-gray-500 text-center mt-3">QR уншихгүй бол түлхүүрийг гараар оруулна:<br><code id="secretKey" class="adm-secret"></code></p>
+      <label class="adm-label mt-5">Аппад гарсан 6 оронтой код
+        <input id="enCode" class="input w-full adm-code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" placeholder="000000" required>
+      </label>
+      <button id="enBtn" class="btn-primary w-full mt-5" type="submit">Баталгаажуулах</button>
+      <p class="text-sm text-center mt-3 adm-msg" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- Имэйл баталгаажуулах -->
+  <main id="verifyView" class="adm-center hidden">
+    <div class="card adm-login">
+      <div class="adm-lock">✉️</div>
+      <h1 class="text-2xl font-extrabold text-center">Имэйлээ баталгаажуулна уу</h1>
+      <p class="text-sm text-gray-600 text-center mt-2">2FA тохируулахын өмнө имэйл хаягаа баталгаажуулах шаардлагатай.
+        <b id="verifyEmail"></b> хаяг руу холбоос илгээлээ. Холбоос дээр дарсны дараа дахин нэвтэрнэ үү.</p>
+      <button id="verifyDone" class="btn-primary w-full mt-6">Дахин нэвтрэх</button>
+    </div>
+  </main>
+
+  <!-- Удирдлага -->
+  <main id="dashView" class="max-w-7xl mx-auto px-5 py-8 hidden">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="tabs" id="admTabs">
+        <button class="tab active" data-type="news">Мэдээ</button>
+        <button class="tab" data-type="reels">Видео</button>
+        <button class="tab" data-type="projects">Төсөл</button>
+        <button class="tab" data-type="feedback">Санал</button>
+      </div>
+      <div class="flex gap-3">
+        <input id="admSearch" type="search" class="input w-full md:w-64" placeholder="Хайх...">
+        <button id="newBtn" class="btn-primary whitespace-nowrap">+ Шинэ</button>
+      </div>
+    </div>
+    <div id="admList" class="mt-6"></div>
+  </main>
+
+  <!-- Засварлах цонх -->
+  <div id="editor" class="adm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="edTitle">
+    <form id="edForm" class="adm-sheet card">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="edTitle" class="text-xl font-extrabold">Засварлах</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Хаах">✕</button>
+      </div>
+      <div id="edFields" class="adm-fields mt-5"></div>
+      <div class="flex flex-wrap items-center gap-3 mt-6">
+        <button id="edSave" type="submit" class="btn-primary">Хадгалах</button>
+        <button type="button" class="btn-soft" data-close>Болих</button>
+        <span id="edMsg" class="text-sm"></span>
+      </div>
+    </form>
+  </div>
+
+  <!-- Хуучин мэдээлэл импортлох -->
+  <div id="importer" class="adm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="imTitle">
+    <div class="adm-sheet card" style="max-width:640px">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="imTitle" class="text-xl font-extrabold">Хуучин мэдээлэл импортлох</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Хаах">✕</button>
+      </div>
+      <p class="text-sm text-gray-600 mt-3">Google Sheets / Apps Script дээрх мэдээ, төсөл, видеог Firestore руу хуулна.
+        Дахин ажиллуулахад давхардахгүй (ижил бичлэгийг шинэчилнэ).</p>
+      <button id="imRun" class="btn-primary mt-4">Мэдээ, төсөл, видео импортлох</button>
+      <hr class="my-5 border-gray-100">
+      <p class="text-sm text-gray-600">Саналууд: Google Sheet-ийн <b>Feedback</b> табыг <b>File → Download → CSV</b> хийж энд оруулна.</p>
+      <label class="btn-soft adm-sm adm-upload mt-3">CSV файл сонгох<input id="imCsv" type="file" accept=".csv,text/csv" hidden></label>
+      <pre id="imLog" class="adm-log mt-5"></pre>
+    </div>
+  </div>
+
+  <div id="admToast" class="adm-toast" role="status"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="./assets/app.js"></script>
+  <script type="module" src="./assets/admin.js"></script>
+</body>
+</html>

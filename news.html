@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title data-i18n="title_news">Мэдээ — Санал хүсэлт</title>
   <meta name="description" content="Мэдээ, санал хүсэлт — executive UI."/>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="М.Говьсайхан">
+  <meta property="og:title" content="Мэдээ мэдээлэл — М.Говьсайхан">
+  <meta property="og:description" content="М.Говьсайханы мэдээ мэдээлэл, санал хүсэлт.">
+  <meta property="og:image" content="https://i.postimg.cc/ZRqFBQZw/G7.jpg">
+  <meta property="og:url" content="https://govisaikhan.mn/news.html">
   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,6 +52,9 @@
   </header>
 
   <main class="max-w-7xl mx-auto px-5 pb-16 space-y-10">
+    <!-- Мэдээний дэлгэрэнгүй (news.html?id=...) -->
+    <section id="newsDetail" class="hidden pt-6"></section>
+
     <!-- Tabs -->
     <div class="tabs">
       <button class="tab active" data-tab="tNews" data-i18n="tab_news">Мэдээ</button>

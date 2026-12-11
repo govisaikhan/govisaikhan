@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// ADMIN_EMAIL-ийг өөрийн админ имэйлээр солино (storage.rules дотор ч мөн адил)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Админ: имэйл баталгаажсан, жагсаалтад байгаа, 2FA (TOTP)-аар нэвтэрсэн
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['barsbold0102@gmail.com']
+        && request.auth.token.firebase.sign_in_second_factor == 'totp';
+    }
+
+    function str(v, max) { return v is string && v.size() <= max; }
+
+    match /news/{id} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /reels/{id} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /projects/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Иргэдийн санал: хэн ч илгээж болно, зөвхөн админ уншина
+    match /feedback/{id} {
+      // Админ хуучин саналуудыг импортлох үед огноог өөрөө тавьж болно
+      allow create: if isAdmin() || request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'rating', 'message', 'page', 'createdAt'])
+        && str(request.resource.data.name, 100) && request.resource.data.name.size() > 0
+        && str(request.resource.data.phone, 30) && request.resource.data.phone.size() > 0
+        && str(request.resource.data.message, 3000) && request.resource.data.message.size() > 0
+        && (!('email' in request.resource.data) || str(request.resource.data.email, 120))
+        && (!('page' in request.resource.data) || str(request.resource.data.page, 200))
+        && (!('rating' in request.resource.data) || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5))
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,21 @@
+rules_version = '2';
+
+// ADMIN_EMAIL-ийг firestore.rules-тэй адил имэйлээр солино
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['barsbold0102@gmail.com']
+        && request.auth.token.firebase.sign_in_second_factor == 'totp';
+    }
+
+    match /uploads/{path=**} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.size < 200 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*|video/.*');
+      allow delete: if isAdmin();
+    }
+  }
+}
