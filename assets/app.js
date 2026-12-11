@@ -679,70 +679,44 @@ function reelsSkeleton(n=3){
   `).join('');
 }
 
-// Бүх видео 16:9 — гарчиг нь видеоны яг доор байрлана
+// Босоо (reel, shorts) видео 9:16, бусад нь 16:9 — бүтнээрээ харагдаж, гарчиг нь видеоны яг доор байрлана
+function isVerticalVideo(url){
+  return /facebook\.com\/(?:reel|share\/r)\/|youtube\.com\/shorts\//.test(url);
+}
+
+function reelCard(media, vertical, title){
+  return `
+    <article class="news-card">
+      <div class="reel-frame${vertical ? ' vertical' : ''}"><div class="reel-box">${media}</div></div>
+      ${title ? `<div class="news-body"><div class="news-title">${title}</div></div>` : ''}
+    </article>`;
+}
 
 function renderReel(url, title=''){
   try{
     url = safeUrl(url, '');
     if(!url) return '';
     title = esc(title);
-    const safeTitle = title;
-    const wrap = `position:relative;aspect-ratio:16/9;overflow:hidden;background:#000`;
+    const label = title || 'Видео';
+    const iframe = src => `<iframe src="${esc(src)}" allowfullscreen scrolling="no"
+      allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" title="${label}"></iframe>`;
 
-    // Google Drive (админаас байршуулсан видео)
+    // Google Drive (хуучин байршуулсан видео)
     const driveMatch = url.match(/drive\.google\.com\/file\/d\/([^\/?]+)/);
-    if(driveMatch){
-      return `
-        <article class="news-card">
-          <div style="${wrap}">
-            <iframe src="https://drive.google.com/file/d/${encodeURIComponent(driveMatch[1])}/preview" style="position:absolute;inset:0;width:100%;height:100%;border:none"
-              allowfullscreen allow="autoplay; picture-in-picture" title="${safeTitle || 'Видео'}"></iframe>
-          </div>
-          ${title ? `<div class="news-body"><div class="news-title mt-2">${title}</div></div>` : ''}
-        </article>`;
-    }
+    if(driveMatch) return reelCard(iframe(`https://drive.google.com/file/d/${encodeURIComponent(driveMatch[1])}/preview`), false, title);
 
     // YouTube
     const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([^&?\/\s]+)/);
-    if(ytMatch){
-      const src = `https://www.youtube.com/embed/${ytMatch[1]}?playsinline=1&rel=0`;
-      return `
-        <article class="news-card">
-          <div style="${wrap}">
-            <iframe src="${src}" style="position:absolute;inset:0;width:100%;height:100%;border:none"
-              allowfullscreen allow="autoplay; picture-in-picture; web-share"
-              title="${safeTitle || 'YouTube Video'}"></iframe>
-          </div>
-          ${title ? `<div class="news-body"><div class="news-title mt-2">${title}</div></div>` : ''}
-        </article>`;
-    }
+    if(ytMatch) return reelCard(iframe(`https://www.youtube.com/embed/${ytMatch[1]}?playsinline=1&rel=0`), isVerticalVideo(url), title);
 
-    // Шууд видео файл (.mp4, .webm, .ogg, .mov)
+    // Шууд видео файл: чиглэлийг ачаалагдах үед жинхэнэ хэмжээгээр нь тогтооно
     if(/\.(mp4|webm|ogg|mov)(\?|$)/i.test(url)){
-      return `
-        <article class="news-card">
-          <div style="${wrap}">
-            <video src="${url}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"
-              controls playsinline preload="metadata"
-              title="${safeTitle || 'Видео'}"></video>
-          </div>
-          ${title ? `<div class="news-body"><div class="news-title mt-2">${title}</div></div>` : ''}
-        </article>`;
+      const fit = `const f=this.closest('.reel-frame');f.classList.toggle('vertical',this.videoHeight>this.videoWidth)`;
+      return reelCard(`<video src="${esc(url)}" controls playsinline preload="metadata" title="${label}" onloadedmetadata="${fit}"></video>`, false, title);
     }
 
     // Facebook Reel / Video
-    const enc = encodeURIComponent(url);
-    const src = `https://www.facebook.com/plugins/video.php?href=${enc}&show_text=false&t=0`;
-    return `
-      <article class="news-card">
-        <div style="${wrap}">
-          <iframe src="${src}" style="position:absolute;inset:0;width:100%;height:100%;border:none;overflow:hidden"
-            scrolling="no" frameborder="0" allowfullscreen="true"
-            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
-            title="${safeTitle || 'Facebook Reel'}"></iframe>
-        </div>
-        ${title ? `<div class="news-body"><div class="news-title mt-2">${title}</div></div>` : ''}
-      </article>`;
+    return reelCard(iframe(`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&t=0`), isVerticalVideo(url), title);
   }catch(e){
     return '';
   }
