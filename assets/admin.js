@@ -56,7 +56,7 @@ const SCHEMA = {
     fields: [
       { key: 'title', label: 'Төслийн нэр', kind: 'text', required: true },
       { key: 'category', label: 'Ангилал', kind: 'text' },
-      { key: 'status', label: 'Төлөв', kind: 'select', options: ['Ongoing', 'Completed', 'Planned'] },
+      { key: 'status', label: 'Төлөв', kind: 'select', options: ['Хэрэгжиж байгаа', 'Дууссан', 'Төлөвлөсөн'] },
       { key: 'location', label: 'Байршил', kind: 'text' },
       { key: 'startDate', label: 'Эхэлсэн огноо', kind: 'text' },
       { key: 'cover', label: 'Зураг', kind: 'image' },
@@ -358,7 +358,7 @@ function fieldHtml(f, val) {
     case 'check':
       return `<label class="adm-check adm-wide"><input id="${id}" type="checkbox" ${(val === '' || val == null ? f.dflt : val === true) ? 'checked' : ''}> ${esc(f.label)}</label>`;
     case 'select':
-      return `<label class="adm-label">${label}<select id="${id}" class="input w-full">${f.options.map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+      return `<label class="adm-label">${label}<select id="${id}" class="input w-full">${(val && !f.options.includes(val) ? [val, ...f.options] : f.options).map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
     case 'date':
       return `<label class="adm-label">${label}<input id="${id}" type="date" class="input w-full" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(val) ? val : '')}"></label>`;
     case 'image':
