@@ -715,12 +715,30 @@ function renderReel(url, title=''){
       return reelCard(`<video src="${esc(url)}" controls playsinline preload="metadata" title="${label}" onloadedmetadata="${fit}"></video>`, false, title);
     }
 
-    // Facebook Reel / Video
-    return reelCard(iframe(`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&t=0`), isVerticalVideo(url), title);
+    // Facebook Reel / Video: src-ийг fitFbVideos() хайрцагны жинхэнэ хэмжээгээр тавина
+    const fb = `<iframe data-fb="${esc(url)}" allowfullscreen scrolling="no"
+      allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" title="${label}"></iframe>`;
+    return reelCard(fb, isVerticalVideo(url), title);
   }catch(e){
     return '';
   }
 }
+
+// Facebook-ийн plugin width/height өгөхгүй бол ~500px өргөнөөр зурж, жижиг хайрцагт видеог таслана
+function fitFbVideos(root=document){
+  root.querySelectorAll('iframe[data-fb]').forEach(f => {
+    const w = Math.round(f.clientWidth), h = Math.round(f.clientHeight);
+    if(!w || !h || f.dataset.size === w + 'x' + h) return;
+    f.dataset.size = w + 'x' + h;
+    f.src = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(f.dataset.fb)}&show_text=false&t=0&width=${w}&height=${h}`;
+  });
+}
+
+let fbFitTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(fbFitTimer);
+  fbFitTimer = setTimeout(() => fitFbVideos(), 400);
+});
 
 function parseManualReels(){
   // HTML-д шууд оруулах:
@@ -782,6 +800,7 @@ async function loadReelsFromSheet(){
     } else {
       if(empty) empty.classList.add('hidden');
       grid.innerHTML = showing.map(it => renderReel(it.url, it.title)).join('');
+      fitFbVideos(grid);
     }
     return;
   }
@@ -815,6 +834,7 @@ async function loadReelsFromSheet(){
 
   if (empty) empty.classList.add('hidden');
   grid.innerHTML = items.map(it => renderReel(it.url, it.title)).join('');
+  fitFbVideos(grid);
 }
 
 
