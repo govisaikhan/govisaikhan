@@ -154,16 +154,28 @@
 
   <!-- Тохиргоо: зураг/видео хадгалах GitHub токен -->
   <div id="settings" class="adm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="stTitle">
-    <form id="ghForm" class="adm-sheet card" style="max-width:600px">
+    <div class="adm-sheet card" style="max-width:600px">
       <div class="flex items-center justify-between gap-3">
-        <h2 id="stTitle" class="text-xl font-extrabold">Зураг, видео хадгалах тохиргоо</h2>
+        <h2 id="stTitle" class="text-xl font-extrabold">Тохиргоо</h2>
         <button type="button" class="icon-btn" data-close aria-label="Хаах">✕</button>
       </div>
-      <p class="text-sm text-gray-600 mt-3">Байршуулсан файлууд GitHub репоны <code>media/</code> хавтсанд хадгалагдаж govisaikhan.mn-ээр үнэгүй харагдана.</p>
+
+      <section class="mt-4">
+        <h3 class="font-bold">🔐 2FA (Google Authenticator)</h3>
+        <p class="text-sm text-gray-600 mt-2">Утсаа сольсон, эсвэл Authenticator-аа шинэ утсанд тохируулах бол шинэ QR код гаргаж уншуулна.
+          Хуучин утасны код тэр даруй ажиллахаа болино.</p>
+        <button id="mfaReset" type="button" class="btn-soft mt-3">Шинэ QR код гаргах</button>
+      </section>
+
+      <hr class="my-6 border-gray-200">
+
+    <form id="ghForm">
+      <h3 class="font-bold">🖼 Зураг, видео хадгалах (GitHub токен)</h3>
+      <p class="text-sm text-gray-600 mt-2">Байршуулсан файлууд GitHub репоны <code>media/</code> хавтсанд хадгалагдаж govisaikhan.mn-ээр үнэгүй харагдана.</p>
       <ol class="text-sm text-gray-600 mt-3 space-y-1 list-decimal pl-5">
         <li><a class="text-blue-600 underline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained token</a> үүсгэнэ.</li>
         <li><b>Repository access</b>: Only select repositories → <b>govisaikhan/govisaikhan</b></li>
-        <li><b>Permissions → Contents</b>: Read and write</li>
+        <li><b>Permissions → Contents</b>: Read and write, <b>Actions</b>: Read and write (мэдээ сайтад шууд гарна)</li>
         <li>Үүссэн токеныг доор хуулна.</li>
       </ol>
       <p id="ghState" class="text-sm font-bold mt-4"></p>
@@ -175,6 +187,7 @@
         <span id="ghMsg" class="text-sm"></span>
       </div>
     </form>
+    </div>
   </div>
 
   <div id="admToast" class="adm-toast" role="status"></div>

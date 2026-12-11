@@ -847,8 +847,27 @@ function openSettings() {
   getGhToken().then(t => { $('#ghState').textContent = t ? 'Токен хадгалагдсан ✓' : 'Токен оруулаагүй байна'; }).catch(() => {});
 }
 
+// 2FA-г шинэ утсанд: Firebase нэг бүртгэлд ганц TOTP зөвшөөрдөг тул хуучныг устгаад шинэ QR гаргана.
+// Устгасны дараа энэ нэвтрэлт 2FA-гүй болж Firestore-ийн дүрмээр бичих эрхгүй, зөвхөн шинэ утсаа бүртгэж чадна.
+// Хагас замд орхивол дараагийн нэвтрэлтэд QR дахин гарна.
+async function resetMfa() {
+  if (!confirm('Шинэ QR код гаргах уу?\n\nХуучин утасны Authenticator код ажиллахаа болино. Шинэ утсаараа QR-ийг уншуулж, кодоо оруулж дуусгана уу.')) return;
+  const btn = $('#mfaReset');
+  busy(btn, true, 'Бэлдэж байна...');
+  try {
+    const mf = multiFactor(auth.currentUser);
+    for (const f of [...mf.enrolledFactors]) await mf.unenroll(f);
+    $('#settings').classList.add('hidden');
+    if (auth.currentUser) { show('enrollView'); startEnroll(auth.currentUser); }
+  } catch (err) {
+    notify(errText(err), false);
+    if (err.code === 'auth/requires-recent-login') setTimeout(() => signOut(auth), 2500);
+  } finally { busy(btn, false); }
+}
+
 function bindSettings() {
   const modal = $('#settings');
+  $('#mfaReset').addEventListener('click', resetMfa);
   $('#settingsBtn').addEventListener('click', openSettings);
   modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) modal.classList.add('hidden'); });
   $('#ghForm').addEventListener('submit', async e => {
