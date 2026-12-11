@@ -292,8 +292,9 @@ function projectSkeletonList(n=6){
 }
 
 // ===== News card template =====
+// Мэдээ бүр сайтын дэлгэрэнгүй хуудсаар нээгдэнэ (Facebook пост бол тэнд embed хийнэ)
 function hasDetail(item){
-  return !!(item.id && (item.body || (item.gallery && item.gallery.length) || item.video));
+  return !!item.id;
 }
 
 function newsCard(item) {
@@ -337,6 +338,24 @@ function bodyHtml(text){
   ).join('');
 }
 
+// facebook.com/share/... холбоосын жинхэнэ хаяг (GitHub Action үүсгэдэг n/fbposts.json)
+function fbPostUrl(it){
+  return fetch('./n/fbposts.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}))
+    .then(map => map[it.id]?.url || (/facebook\.com\/[^/]+\/posts\//.test(it.link || '') ? it.link : ''));
+}
+
+// Facebook-ийн JS SDK нь embed-ийн өндрийг агуулгад нь тааруулдаг
+function renderFbEmbeds(root){
+  if (window.FB) { FB.XFBML.parse(root); return; }
+  if (document.getElementById('facebook-jssdk')) return;
+  if (!document.getElementById('fb-root')) document.body.insertAdjacentHTML('afterbegin', '<div id="fb-root"></div>');
+  const s = document.createElement('script');
+  s.id = 'facebook-jssdk';
+  s.async = true; s.defer = true; s.crossOrigin = 'anonymous';
+  s.src = 'https://connect.facebook.net/mn_MN/sdk.js#xfbml=1&version=v21.0';
+  document.body.appendChild(s);
+}
+
 async function loadNewsDetail(){
   const box = $('#newsDetail');
   const id = new URLSearchParams(location.search).get('id');
@@ -350,6 +369,7 @@ async function loadNewsDetail(){
     if (!it) { box.innerHTML = `<p class="text-gray-500">Мэдээ олдсонгүй. <a class="text-blue-600" href="./news.html">← Бүх мэдээ</a></p>`; return true; }
     document.title = it.title + ' — М.Говьсайхан';
     const gallery = (it.gallery || []).map(safeUrl).filter(u => u !== '#');
+    const fbUrl = safeUrl(await fbPostUrl(it), '');
     box.innerHTML = `
       <a class="text-sm font-semibold text-blue-600" href="./news.html">← Бүх мэдээ</a>
       <article class="card detail mt-4">
@@ -359,11 +379,13 @@ async function loadNewsDetail(){
         ${it.image ? `<img class="detail-cover mt-5" src="${esc(safeUrl(it.image))}" alt="${esc(it.title)}">` : ''}
         ${it.summary ? `<p class="detail-lead mt-5">${esc(it.summary)}</p>` : ''}
         <div class="detail-body mt-4">${bodyHtml(it.body)}</div>
+        ${fbUrl ? `<div class="detail-fb mt-6"><div class="fb-post" data-href="${esc(fbUrl)}" data-width="${Math.min(750, box.clientWidth || 500)}" data-show-text="true"></div></div>` : ''}
         ${it.video ? `<div class="mt-6">${videoEmbed(it.video)}</div>` : ''}
         ${gallery.length ? `<div class="detail-gallery mt-6">${gallery.map(g => `<a href="${esc(g)}" target="_blank" rel="noopener"><img src="${esc(g)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
-        ${safeUrl(it.link) !== '#' ? `<a class="inline-block mt-6 text-blue-600 font-semibold" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">Эх сурвалж →</a>` : ''}
+        ${safeUrl(it.link) !== '#' ? `<a class="inline-block mt-6 text-blue-600 font-semibold" href="${esc(safeUrl(it.link))}" target="_blank" rel="noopener">${fbUrl ? 'Facebook дээр үзэх →' : 'Эх сурвалж →'}</a>` : ''}
         <div class="mt-8 pt-5 border-t border-gray-100 flex items-center gap-3"><span class="text-sm text-gray-500">Энэ мэдээг хуваалцах:</span>${fbButton(it.id)}</div>
       </article>`;
+    if (fbUrl) renderFbEmbeds(box);
   } catch (e) {
     console.error(e);
     box.innerHTML = `<p class="text-gray-500">Мэдээлэл татахад алдаа гарлаа.</p>`;
@@ -657,8 +679,7 @@ function reelsSkeleton(n=3){
   `).join('');
 }
 
-// Бүх reel видео нэг хэмжээтэй — гар утасд 320px, desktop-д max 480px
-const REEL_H = 'clamp(420px,65vw,600px)';
+// Бүх видео 16:9 — гарчиг нь видеоны яг доор байрлана
 
 function renderReel(url, title=''){
   try{
@@ -666,7 +687,7 @@ function renderReel(url, title=''){
     if(!url) return '';
     title = esc(title);
     const safeTitle = title;
-    const wrap = `position:relative;height:${REEL_H};border-radius:1rem;overflow:hidden`;
+    const wrap = `position:relative;aspect-ratio:16/9;overflow:hidden;background:#000`;
 
     // Google Drive (админаас байршуулсан видео)
     const driveMatch = url.match(/drive\.google\.com\/file\/d\/([^\/?]+)/);
