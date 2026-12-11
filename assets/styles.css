@@ -250,3 +250,4 @@ video.detail-video{position:static}
 .detail-body li+li{margin-top:.25rem}
 .detail-body blockquote{margin-top:1rem;padding:.25rem 0 .25rem 1rem;border-left:4px solid var(--brand-500);color:#4b5563;font-style:italic}
 .detail-body b,.detail-body strong{font-weight:700}
+.detail-body img{display:inline-block;max-width:100%;max-height:80vh;width:auto;height:auto;border-radius:.75rem;margin:.25rem 0;vertical-align:top}

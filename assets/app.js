@@ -346,7 +346,7 @@ function videoEmbed(url){
 // ===== Хэлбэржүүлсэн текст =====
 // Админы засварлагч HTML хадгална. Зөвхөн доорх шошго, text-align, http(s) холбоосыг үлдээж, бусдыг цэвэрлэнэ.
 const RICH_TAGS = { P:1, BR:1, B:1, STRONG:1, I:1, EM:1, U:1, S:1, H2:1, H3:1, UL:1, OL:1, LI:1, A:1, BLOCKQUOTE:1 };
-const RICH_DROP = /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE|NOSCRIPT|SVG|MATH|HEAD|TITLE|META|LINK|FORM|INPUT|BUTTON|TEXTAREA|SELECT|IMG|VIDEO|AUDIO)$/;
+const RICH_DROP = /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE|NOSCRIPT|SVG|MATH|HEAD|TITLE|META|LINK|FORM|INPUT|BUTTON|TEXTAREA|SELECT|VIDEO|AUDIO)$/;
 const RICH_BLOCK = 'p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,table';
 
 function cleanHtml(html){
@@ -369,6 +369,12 @@ function cleanHtml(html){
       walk(n, inner);
       return;
     }
+    // Зураг: зөвхөн http(s) хаягтай (Word-оос хуулсан file:/data: зургийг алгасна)
+    if (tag === 'IMG') {
+      const s = safeUrl(n.getAttribute('src'), '');
+      if (s) { const img = document.createElement('img'); img.src = s; img.alt = n.getAttribute('alt') || ''; img.loading = 'lazy'; to.appendChild(img); }
+      return;
+    }
     if (!RICH_TAGS[tag]) { walk(n, to); return; }
     const el = document.createElement(tag);
     if (tag === 'A') {
@@ -386,7 +392,7 @@ function cleanHtml(html){
 }
 
 function isRichHtml(text){
-  return /<(p|br|div|b|strong|i|em|u|s|h[1-6]|ul|ol|li|a|blockquote)[\s>\/]/i.test(String(text || ''));
+  return /<(p|br|div|b|strong|i|em|u|s|h[1-6]|ul|ol|li|a|blockquote|img)[\s>\/]/i.test(String(text || ''));
 }
 
 function bodyHtml(text){

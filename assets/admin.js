@@ -380,6 +380,7 @@ const RT_TOOLS = [
   ['justifyFull', svg('<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>'), 'Тэгш шахах'],
   '|',
   ['link', svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'), 'Холбоос оруулах'],
+  ['image', svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>'), 'Зураг оруулах (хэдэн ч зураг)'],
   ['unlink', svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"/>'), 'Холбоос арилгах'],
   ['removeFormat', svg('<path d="M6 4h12M12 4l-4 16M15 15l5 5M20 15l-5 5"/>'), 'Хэлбэржилтийг арилгах'],
   '|',
@@ -388,8 +389,17 @@ const RT_TOOLS = [
 ];
 const RT_STATE = ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull'];
 
+// Зураг сонгох цонх нээгдэхэд курсорын байрлал алга болдог тул хадгална
+let rtRange = null;
+
 function rtCommand(area, cmd) {
   area.focus();
+  if (cmd === 'image') {
+    const sel = window.getSelection();
+    rtRange = sel.rangeCount && area.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    $(`[data-rt-img="${area.id}"]`).click();
+    return;
+  }
   if (cmd === 'link') {
     const url = prompt('Холбоосын хаяг (https://...)', 'https://');
     if (!url || !/^https?:\/\/\S+$/i.test(url.trim())) return;
@@ -414,8 +424,10 @@ function rtSync() {
   });
 }
 
+// Шинэ зураг Pages дээр гарах хүртэл raw холбоосоор харуулдаг: хадгалахдаа жинхэнэ хаяг руу буцаана
 function rtValue(el) {
-  return el.textContent.trim() ? cleanHtml(el.innerHTML).trim() : '';
+  if (!el.textContent.trim() && !el.querySelector('img')) return '';
+  return cleanHtml(el.innerHTML).split(`https://raw.githubusercontent.com/${MEDIA_REPO}/${MEDIA_BRANCH}/media/`).join(SITE_URL + 'media/').trim();
 }
 
 // ===== Засварлагч =====
@@ -431,6 +443,7 @@ function fieldHtml(f, val) {
       return `<div class="adm-label adm-wide">${label}
         <div class="rt-bar" data-rt-bar="${id}" role="toolbar">${RT_TOOLS.map(t => t === '|' ? '<span class="rt-sep"></span>'
           : `<button type="button" class="rt-btn" data-cmd="${t[0]}" title="${esc(t[2])}" aria-label="${esc(t[2])}">${t[1]}</button>`).join('')}</div>
+        <input type="file" accept="image/*" multiple data-rt-img="${id}" hidden>
         <div id="${id}" class="input w-full rt-area" contenteditable="true" role="textbox" aria-multiline="true">${bodyHtml(val)}</div>${hint}</div>`;
     case 'check':
       return `<label class="adm-check adm-wide"><input id="${id}" type="checkbox" ${(val === '' || val == null ? f.dflt : val === true) ? 'checked' : ''}> ${esc(f.label)}</label>`;
@@ -622,6 +635,37 @@ function bindEditor() {
     const list = galleryList(key); list.splice(Number(i), 1);
     $('#f_' + key).value = list.join('\n');
     drawGallery(key);
+  });
+
+  // Текст дундах зураг: байршуулаад курсор байсан газарт оруулна
+  $('#edFields').addEventListener('change', async e => {
+    const inp = e.target.closest('[data-rt-img]');
+    if (!inp || !inp.files.length) return;
+    const area = $('#' + inp.dataset.rtImg), files = Array.from(inp.files);
+    const save = $('#edSave'), msg = $('#edMsg');
+    const range = rtRange;
+    save.disabled = true;
+    const urls = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        msg.className = 'text-sm text-gray-500';
+        const label = `Зураг байршуулж байна${files.length > 1 ? ` (${i + 1}/${files.length})` : ''}`;
+        msg.textContent = label + '...';
+        urls.push(await uploadFile(files[i], 'image', p => { msg.textContent = `${label}: ${Math.round(p * 100)}%`; }));
+      }
+      msg.className = 'text-sm text-green-600'; msg.textContent = 'Байршууллаа';
+    } catch (err) {
+      msg.className = 'text-sm text-red-600'; msg.textContent = errText(err);
+    } finally {
+      save.disabled = false; inp.value = '';
+    }
+    if (!urls.length) return;
+    area.focus();
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    if (range) sel.addRange(range);
+    else { const r = document.createRange(); r.selectNodeContents(area); r.collapse(false); sel.addRange(r); }
+    document.execCommand('insertHTML', false, urls.map(u => `<p><img src="${esc(previewUrl(u))}" alt=""></p>`).join('') + '<p><br></p>');
   });
 
   $('#edFields').addEventListener('change', async e => {

@@ -79,3 +79,4 @@
 .rt-area blockquote{border-left:4px solid var(--brand-500,#049dd5);padding-left:.8rem;color:#4b5563;font-style:italic;margin:0 0 .6rem}
 .rt-area a{color:var(--brand-600,#0679b6);text-decoration:underline}
 .rt-area b,.rt-area strong{font-weight:700}
+.rt-area img{display:inline-block;max-width:100%;max-height:360px;border-radius:.5rem;margin:.25rem 0;vertical-align:top}
