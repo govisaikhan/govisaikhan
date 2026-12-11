@@ -220,7 +220,7 @@ html.dark, .dark body{background:#0b1220;color:#e5e7eb}
 /* ===== News detail ===== */
 .detail{max-width:860px;margin:0 auto;padding:1.5rem}
 @media(min-width:768px){.detail{padding:2.25rem}}
-.detail-cover{width:100%;max-height:520px;object-fit:cover;border-radius:1rem}
+.detail-cover{display:block;width:auto;max-width:100%;height:auto;max-height:80vh;margin-left:auto;margin-right:auto;border-radius:1rem}
 .detail-lead{font-size:1.1rem;font-weight:600;color:var(--text)}
 .detail-body p{margin-top:1rem;line-height:1.75;color:var(--text)}
 .detail-body a{color:var(--brand-600);text-decoration:underline;word-break:break-all}
@@ -257,8 +257,10 @@ video.detail-video{position:static}
 #highlightNews[hidden]{display:none}
 @media(min-width:900px){.hl-grid{grid-template-columns:7fr 5fr}}
 .hl-lead,.hl-item{color:inherit;text-decoration:none}
-.hl-lead-media{position:relative;overflow:hidden;border-radius:1rem;aspect-ratio:16/10;background:#e5e7eb;box-shadow:0 14px 30px rgba(6,121,182,.18)}
-.hl-lead-media img,.hl-thumb img{width:100%;height:100%;object-fit:cover;transition:transform .5s ease}
+.hl-lead-media{position:relative;overflow:hidden;border-radius:1rem;background:#e5e7eb;box-shadow:0 14px 30px rgba(6,121,182,.18)}
+/* Том мэдээний зураг жинхэнэ харьцаагаараа бүтэн харагдана (тайрахгүй) */
+.hl-lead-media img{display:block;width:100%;height:auto;max-height:75vh;object-fit:contain;transition:transform .5s ease}
+.hl-thumb img{width:100%;height:100%;object-fit:cover;transition:transform .5s ease}
 .hl-lead:hover .hl-lead-media img,.hl-item:hover .hl-thumb img{transform:scale(1.05)}
 .hl-read{position:absolute;top:.9rem;right:.9rem;padding:.4rem .75rem;border-radius:.5rem;background:rgba(17,24,39,.6);backdrop-filter:blur(4px);color:#fff;font-size:.8rem;font-weight:600}
 .hl-badge{position:absolute;top:.9rem;left:.9rem;display:inline-flex;align-items:center;gap:.45rem;padding:.35rem .8rem;border-radius:999px;background:linear-gradient(135deg,var(--brand-500),var(--brand-700));color:#fff;font-size:.75rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
