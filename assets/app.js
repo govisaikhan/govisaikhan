@@ -915,15 +915,18 @@ function isVerticalVideo(url){
   return /facebook\.com\/(?:reel|share\/r)\/|youtube\.com\/shorts\//.test(url);
 }
 
-function reelCard(media, vertical, title){
+// ratio: видеоны жинхэнэ өргөн/өндөр (GitHub Action Facebook-оос уншиж data/reels.json-д хадгалдаг)
+function reelCard(media, vertical, title, ratio){
+  const r = Number(ratio);
+  const style = r > 0.3 && r < 3 ? ` style="aspect-ratio:${r.toFixed(4)}"` : '';
   return `
     <article class="news-card">
-      <div class="reel-frame${vertical ? ' vertical' : ''}"><div class="reel-box">${media}</div></div>
+      <div class="reel-frame${vertical ? ' vertical' : ''}"><div class="reel-box"${style}>${media}</div></div>
       ${title ? `<div class="news-body"><div class="news-title" title="${title}">${title}</div></div>` : ''}
     </article>`;
 }
 
-function renderReel(url, title=''){
+function renderReel(url, title='', ratio=0){
   try{
     url = safeUrl(url, '');
     if(!url) return '';
@@ -949,13 +952,16 @@ function renderReel(url, title=''){
     // Facebook Reel / Video: src-ийг fitFbVideos() хайрцагны жинхэнэ хэмжээгээр тавина
     const fb = `<iframe data-fb="${esc(url)}" allowfullscreen scrolling="no"
       allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" title="${label}"></iframe>`;
-    return reelCard(fb, isVerticalVideo(url), title);
+    // Харьцаа мэдэгдэж байвал түүгээр, үгүй бол холбоосоос таамаглана
+    const r = Number(ratio);
+    return reelCard(fb, r > 0 ? r < 1 : isVerticalVideo(url), title, r);
   }catch(e){
     return '';
   }
 }
 
-// Facebook-ийн plugin width/height өгөхгүй бол ~500px өргөнөөр зурж, жижиг хайрцагт видеог таслана
+// Facebook-ийн plugin width/height өгөхгүй бол ~500px өргөнөөр зурж, жижиг хайрцагт видеог таслана.
+// Хайрцаг видеоны жинхэнэ харьцаатай байх ёстой: өөр харьцаа өгвөл Facebook эхний зургийг сунгадаг.
 function fitFbVideos(root=document){
   root.querySelectorAll('iframe[data-fb]').forEach(f => {
     const w = Math.round(f.clientWidth), h = Math.round(f.clientHeight);
@@ -1001,7 +1007,7 @@ async function tryListReels(){
   try{
     const r = await fsGet('reels');
     if(r && r.data && r.data.length){
-      return r.data.filter(x => x && x.url).map(x => ({url:x.url, title:x.title || ''}));
+      return r.data.filter(x => x && x.url).map(x => ({url:x.url, title:x.title || '', ratio:x.ratio}));
     }
     return [];
   }catch(e){ return []; }
@@ -1030,7 +1036,7 @@ async function loadReelsFromSheet(){
       if(empty) empty.classList.remove('hidden');
     } else {
       if(empty) empty.classList.add('hidden');
-      grid.innerHTML = showing.map(it => renderReel(it.url, it.title)).join('');
+      grid.innerHTML = showing.map(it => renderReel(it.url, it.title, it.ratio)).join('');
       fitFbVideos(grid);
     }
     return;
@@ -1064,7 +1070,7 @@ async function loadReelsFromSheet(){
   }
 
   if (empty) empty.classList.add('hidden');
-  grid.innerHTML = items.map(it => renderReel(it.url, it.title)).join('');
+  grid.innerHTML = items.map(it => renderReel(it.url, it.title, it.ratio)).join('');
   fitFbVideos(grid);
 }
 

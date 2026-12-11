@@ -54,12 +54,29 @@ async function fsQuery(coll) {
   })).sort((a, b) => a.id.localeCompare(b.id));
 }
 
+// ===== Facebook видеоны жинхэнэ харьцаа =====
+// /reel/ холбоос ч хэвтээ видео байж болно. Нийтийн plugin хуудсанд aspect_ratio бичигдсэн байдаг.
+// Нэг удаа уншаад өмнөх data/reels.json-оос дахин ашиглана.
+const oldReels = JSON.parse(await readFile(new URL('data/reels.json', root), 'utf8').catch(() => '[]'));
+const knownRatio = new Map(oldReels.filter(r => r.url && r.ratio).map(r => [r.url, r.ratio]));
+async function fbRatio(url) {
+  if (!/facebook\.com\//.test(url)) return 0;
+  if (knownRatio.has(url)) return knownRatio.get(url);
+  try {
+    const r = await fetch(`https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&width=380`);
+    const m = (await r.text()).match(/aspect_ratio":([0-9.]+)/);
+    const v = m ? Math.round(Number(m[1]) * 10000) / 10000 : 0;
+    return v > 0.3 && v < 3 ? v : 0;
+  } catch { return 0; }
+}
+
 // ===== Сайтын уншдаг data/<coll>.json (Firestore-ийн өдрийн уншилтын хязгаараас хамгаална) =====
 const dataDir = new URL('data/', root);
 await mkdir(dataDir, { recursive: true });
 const snapshots = {};
 for (const coll of ['news', 'reels', 'projects']) {
   snapshots[coll] = await fsQuery(coll);
+  if (coll === 'reels') for (const r of snapshots.reels) { const v = await fbRatio(r.url); if (v) r.ratio = v; }
   const json = JSON.stringify(snapshots[coll]) + '\n';
   const p = new URL(`${coll}.json`, dataDir);
   if ((await readFile(p, 'utf8').catch(() => '')) !== json) await writeFile(p, json);

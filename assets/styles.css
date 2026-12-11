@@ -300,3 +300,4 @@ html.dark .hl-cat{background:rgba(6,121,182,.2);color:var(--brand-200)}
 .tb-instagram:hover{background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)}
 @media(max-width:640px){.tb-time,#tbDate{font-size:.75rem}.topbar-info{gap:.15rem .8rem}}
 html.dark .topbar{background:#060b16;border-bottom:1px solid #1f2a44}
+#reelsGrid{align-items:start}
