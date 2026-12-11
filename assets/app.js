@@ -500,6 +500,109 @@ function drawPage(gridId) {
 }
 
 // ===== News =====
+// ===== Дээд мөр: огноо, цаг, цаг агаар, ханш, сошиал =====
+const SOCIAL_NETS = [
+  ['facebook', 'Facebook', '<path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/>'],
+  ['youtube', 'YouTube', '<path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>'],
+  ['x', 'X', '<path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/>'],
+  ['instagram', 'Instagram', '<rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.6" cy="6.4" r="1.4"/>']
+];
+const MN_WEEKDAYS = ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'];
+
+function ubParts(d = new Date()){
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
+  return { y: p.year, m: p.month, d: p.day, wd, time: `${p.hour}:${p.minute}` };
+}
+
+// Open-Meteo-ийн WMO код → дүрс, тайлбар
+function weatherLabel(code, isDay){
+  if (code === 0) return [isDay ? '☀️' : '🌙', 'Цэлмэг'];
+  if (code <= 2) return [isDay ? '🌤️' : '☁️', 'Багавтар үүлтэй'];
+  if (code === 3) return ['☁️', 'Үүлэрхэг'];
+  if (code <= 48) return ['🌫️', 'Манантай'];
+  if (code <= 57) return ['🌦️', 'Шиврээ'];
+  if (code <= 67) return ['🌧️', 'Бороо'];
+  if (code <= 77) return ['🌨️', 'Цас'];
+  if (code <= 82) return ['🌧️', 'Аадар бороо'];
+  if (code <= 86) return ['🌨️', 'Цасан шуурга'];
+  return ['⛈️', 'Аянга цахилгаан'];
+}
+
+// Гадаад API-г зочин бүр дахин дахин дуудахгүйн тулд 30 минут хадгална
+async function cachedJson(key, url, ttlMin = 30){
+  try {
+    const c = JSON.parse(sessionStorage.getItem(key) || 'null');
+    if (c && Date.now() - c.t < ttlMin * 60000) return c.v;
+  } catch (_) {}
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const v = await r.json();
+  try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), v })); } catch (_) {}
+  return v;
+}
+
+// Сошиал хаяг: Action-ийн бэлдсэн data/site.json, байхгүй бол Firestore config/social
+function siteConfig(){
+  return fetch(`./data/site.json?v=${Math.floor(Date.now() / 60000)}`).then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).catch(() =>
+    fetch(`${FS_BASE}/config/social?key=${FIREBASE_CONFIG.apiKey}`).then(r => (r.ok ? r.json() : {})).then(d => ({ social: fsFields(d.fields) })).catch(() => ({})));
+}
+
+function initTopbar(){
+  const header = document.querySelector('body > header');
+  if (!header || document.getElementById('dashView')) return;  // админ хуудсанд биш
+  header.insertAdjacentHTML('beforebegin', `
+    <div class="topbar" role="region" aria-label="Өдрийн мэдээлэл">
+      <div class="max-w-7xl mx-auto px-5 topbar-in">
+        <div class="topbar-info">
+          <span class="tb-item" id="tbDate"></span>
+          <span class="tb-item tb-time" id="tbTime"></span>
+          <span class="tb-item" id="tbWeather" hidden></span>
+          <span class="tb-item" id="tbRate" hidden></span>
+        </div>
+        <div class="topbar-social" id="tbSocial"></div>
+      </div>
+    </div>`);
+
+  const tick = () => {
+    const t = ubParts();
+    $('#tbDate').textContent = `📅 ${t.y} оны ${t.m} сарын ${t.d}, ${MN_WEEKDAYS[t.wd]} гараг`;
+    $('#tbTime').textContent = `🕒 ${t.time}`;
+  };
+  tick();
+  setInterval(tick, 20000);
+
+  cachedJson('tb_weather', 'https://api.open-meteo.com/v1/forecast?latitude=47.9184&longitude=106.9177&current=temperature_2m,weather_code,is_day&timezone=Asia%2FUlaanbaatar')
+    .then(j => {
+      const c = j.current, [icon, text] = weatherLabel(c.weather_code, c.is_day);
+      const el = $('#tbWeather');
+      el.textContent = `${icon} Улаанбаатар ${Math.round(c.temperature_2m)}°C`;
+      el.title = text;
+      el.hidden = false;
+    }).catch(() => {});
+
+  cachedJson('tb_rate', 'https://open.er-api.com/v6/latest/USD', 180)
+    .then(j => {
+      const mnt = j.rates && j.rates.MNT;
+      if (!mnt) return;
+      const el = $('#tbRate');
+      el.textContent = `💵 1$ = ${Math.round(mnt).toLocaleString('en-US')}₮`;
+      el.title = 'Ам.долларын зах зээлийн ханш (open.er-api.com)';
+      el.hidden = false;
+    }).catch(() => {});
+
+  siteConfig().then(cfg => {
+    const s = cfg.social || {};
+    $('#tbSocial').innerHTML = SOCIAL_NETS.filter(([k]) => safeUrl(s[k], '')).map(([k, name, path]) =>
+      `<a class="tb-social tb-${k}" href="${esc(safeUrl(s[k]))}" target="_blank" rel="noopener" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">${path}</svg></a>`).join('');
+  });
+}
+
 // ===== Нүүр хуудасны онцлох мэдээ =====
 // Хуучин импортолсон мэдээний createdAt нь импортын өдөр тул огноо таарвал л цагийг нь ашиглана
 function timeAgo(it){
@@ -1033,6 +1136,7 @@ function initHamburger(){
 
 // ===== Page Init =====
 document.addEventListener('DOMContentLoaded', () => {
+  initTopbar();
   initTheme();
   initLang();
   initTabs();

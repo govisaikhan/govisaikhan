@@ -842,9 +842,16 @@ async function importFeedbackCsv(file) {
 }
 
 // ===== Тохиргоо (GitHub токен) =====
+const SOCIAL_FIELDS = { facebook: 'soFacebook', youtube: 'soYoutube', x: 'soX', instagram: 'soInstagram' };
+
 function openSettings() {
   $('#settings').classList.remove('hidden');
   $('#ghMsg').textContent = '';
+  $('#soMsg').textContent = '';
+  getDoc(doc(db, 'config', 'social')).then(snap => {
+    const s = snap.exists() ? snap.data() : {};
+    Object.entries(SOCIAL_FIELDS).forEach(([k, id]) => { $('#' + id).value = s[k] || ''; });
+  }).catch(() => {});
   getGhToken().then(t => { $('#ghState').textContent = t ? 'Токен хадгалагдсан ✓' : 'Токен оруулаагүй байна'; }).catch(() => {});
 }
 
@@ -869,6 +876,22 @@ async function resetMfa() {
 function bindSettings() {
   const modal = $('#settings');
   $('#mfaReset').addEventListener('click', resetMfa);
+  $('#socialForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = $('#soMsg'), btn = $('#soSave');
+    const data = {};
+    Object.entries(SOCIAL_FIELDS).forEach(([k, id]) => { data[k] = $('#' + id).value.trim(); });
+    const bad = Object.values(data).find(u => u && !/^https:\/\/\S+$/i.test(u));
+    if (bad) { msg.className = 'text-sm text-red-600'; msg.textContent = 'Холбоос https://-ээр эхлэх ёстой: ' + bad; return; }
+    busy(btn, true, 'Хадгалж байна...');
+    try {
+      await setDoc(doc(db, 'config', 'social'), { ...data, updatedAt: serverTimestamp() });
+      msg.className = 'text-sm text-green-600'; msg.textContent = 'Хадгалагдлаа ✓ Сайтад 1–2 минутад гарна.';
+      requestPublish();
+    } catch (err) {
+      msg.className = 'text-sm text-red-600'; msg.textContent = errText(err);
+    } finally { busy(btn, false); }
+  });
   $('#settingsBtn').addEventListener('click', openSettings);
   modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) modal.classList.add('hidden'); });
   $('#ghForm').addEventListener('submit', async e => {

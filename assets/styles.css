@@ -281,3 +281,19 @@ html.dark .hl-lead-title,html.dark .hl-item-title{color:#f3f4f6}
 html.dark .hl-lead:hover .hl-lead-title,html.dark .hl-item:hover .hl-item-title{color:var(--brand-300)}
 html.dark .hl-sum,html.dark .hl-meta{color:#9ca3af}
 html.dark .hl-cat{background:rgba(6,121,182,.2);color:var(--brand-200)}
+
+/* Дээд мөр: огноо, цаг агаар, ханш, сошиал */
+.topbar{background:var(--brand-900);color:#e0f2fe;font-size:.8rem}
+.topbar-in{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:36px;padding-top:.3rem;padding-bottom:.3rem}
+.topbar-info{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1.1rem}
+.tb-item{white-space:nowrap}
+.tb-item[hidden]{display:none}
+.topbar-social{display:flex;align-items:center;gap:.35rem;flex-shrink:0}
+.tb-social{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;color:#e0f2fe;background:rgba(255,255,255,.08);transition:background .2s,color .2s,transform .2s}
+.tb-social:hover{transform:translateY(-1px);color:#fff}
+.tb-facebook:hover{background:#1877f2}
+.tb-youtube:hover{background:#ff0000}
+.tb-x:hover{background:#000}
+.tb-instagram:hover{background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)}
+@media(max-width:640px){.tb-time,#tbDate{font-size:.75rem}.topbar-info{gap:.15rem .8rem}}
+html.dark .topbar{background:#060b16;border-bottom:1px solid #1f2a44}

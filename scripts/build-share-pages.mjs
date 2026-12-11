@@ -65,6 +65,17 @@ for (const coll of ['news', 'reels', 'projects']) {
   if ((await readFile(p, 'utf8').catch(() => '')) !== json) await writeFile(p, json);
 }
 
+// Сошиал хаягууд (config/social нийтэд уншигдана)
+{
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/config/social?key=${apiKey}`);
+  const fields = r.ok ? (await r.json()).fields || {} : {};
+  const social = {};
+  for (const k of ['facebook', 'youtube', 'x', 'instagram']) social[k] = /^https:\/\//.test(fields[k]?.stringValue || '') ? fields[k].stringValue : '';
+  const json = JSON.stringify({ social }) + '\n';
+  const p = new URL('site.json', dataDir);
+  if ((await readFile(p, 'utf8').catch(() => '')) !== json) await writeFile(p, json);
+}
+
 const str = v => (typeof v === 'string' ? v : '');
 // Мэдээний текст HTML байж болно: Facebook-ийн тайлбарт шошгогүй текст хэрэгтэй
 const plain = s => str(s).replace(/<\/(p|div|h\d|li|blockquote)>|<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '')

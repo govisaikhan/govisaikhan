@@ -30,6 +30,11 @@ service cloud.firestore {
     }
 
     // Админы нууц тохиргоо (GitHub токен гэх мэт) — зөвхөн админ
+    // Сошиал хаягууд сайтын дээд мөрөнд харагдана
+    match /config/social {
+      allow read: if true;
+    }
+
     match /config/{id} {
       allow read, write: if isAdmin();
     }

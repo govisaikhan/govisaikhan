@@ -169,6 +169,23 @@
 
       <hr class="my-6 border-gray-200">
 
+      <form id="socialForm">
+        <h3 class="font-bold">🌐 Сошиал хаягууд</h3>
+        <p class="text-sm text-gray-600 mt-2">Сайтын хамгийн дээд мөрөнд дүрсээр харагдана. Хоосон үлдээсэн нь харагдахгүй.</p>
+        <div class="grid sm:grid-cols-2 gap-3 mt-3">
+          <label class="adm-label">Facebook<input id="soFacebook" type="url" class="input w-full" placeholder="https://www.facebook.com/..."></label>
+          <label class="adm-label">YouTube<input id="soYoutube" type="url" class="input w-full" placeholder="https://www.youtube.com/@..."></label>
+          <label class="adm-label">X (Twitter)<input id="soX" type="url" class="input w-full" placeholder="https://x.com/..."></label>
+          <label class="adm-label">Instagram<input id="soInstagram" type="url" class="input w-full" placeholder="https://www.instagram.com/..."></label>
+        </div>
+        <div class="flex items-center gap-3 mt-4">
+          <button id="soSave" class="btn-primary" type="submit">Хадгалах</button>
+          <span id="soMsg" class="text-sm"></span>
+        </div>
+      </form>
+
+      <hr class="my-6 border-gray-200">
+
     <form id="ghForm">
       <h3 class="font-bold">🖼 Зураг, видео хадгалах (GitHub токен)</h3>
       <p class="text-sm text-gray-600 mt-2">Байршуулсан файлууд GitHub репоны <code>media/</code> хавтсанд хадгалагдаж govisaikhan.mn-ээр үнэгүй харагдана.</p>
