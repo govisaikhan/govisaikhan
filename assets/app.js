@@ -501,25 +501,66 @@ function drawPage(gridId) {
 
 // ===== News =====
 // ===== Нүүр хуудасны онцлох мэдээ =====
+// Хуучин импортолсон мэдээний createdAt нь импортын өдөр тул огноо таарвал л цагийг нь ашиглана
+function timeAgo(it){
+  const ub = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ulaanbaatar' }).format(d);
+  const created = it.createdAt ? new Date(it.createdAt) : null;
+  const now = new Date();
+  if (created && !isNaN(created) && (!it.date || ub(created) === it.date)) {
+    const m = Math.floor((now - created) / 60000);
+    if (m < 1) return 'Дөнгөж сая';
+    if (m < 60) return `${m} минутын өмнө`;
+    if (m < 1440) return `${Math.floor(m / 60)} цагийн өмнө`;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date || '')) return '';
+  const days = Math.round((new Date(ub(now)) - new Date(it.date)) / 86400000);
+  if (days <= 0) return 'Өнөөдөр';
+  if (days === 1) return 'Өчигдөр';
+  if (days < 30) return `${days} өдрийн өмнө`;
+  return it.date;
+}
+
+function readMinutes(it){
+  const text = (isRichHtml(it.body) ? String(it.body).replace(/<[^>]*>/g, ' ') : String(it.body || '')) + ' ' + (it.summary || '');
+  return Math.max(1, Math.round(text.split(/\s+/).filter(Boolean).length / 200));
+}
+
+const CLOCK_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
 async function loadHighlightNews(){
   const box = document.getElementById('highlightNews');
   if (!box) return;
   try {
-    const res = await fsGet('news');
-    const it = (res.data || []).find(x => x.featured === true);
-    if (!it) return;
-    box.href = './news.html?id=' + encodeURIComponent(it.id);
+    const all = (await fsGet('news')).data || [];
+    const lead = all.find(x => x.featured === true) || all[0];
+    if (!lead) return;
+    const side = all.filter(x => x !== lead).slice(0, 3);
+    const href = it => './news.html?id=' + encodeURIComponent(it.id);
+    const img = it => esc(safeUrl(it.image, 'https://i.postimg.cc/ZRqFBQZw/G7.jpg'));
+    const meta = it => `<div class="hl-meta">${CLOCK_ICON}<span>${esc(timeAgo(it))}</span>${it.category ? `<span class="hl-cat">${esc(it.category)}</span>` : ''}</div>`;
     box.innerHTML = `
-      ${safeUrl(it.image, '') ? `<div class="hl-media"><img src="${esc(safeUrl(it.image))}" alt="${esc(it.title)}"></div>` : ''}
-      <div class="hl-body">
-        <span class="hl-badge"><span class="hl-dot"></span>Онцлох мэдээ</span>
-        <div class="hl-meta">${esc(it.date)} • ${esc(it.category || 'Мэдээ')}</div>
-        <h3 class="hl-title">${esc(it.title)}</h3>
-        ${it.summary ? `<p class="hl-sum">${esc(it.summary)}</p>` : ''}
-        <span class="hl-cta">Дэлгэрэнгүй унших <span aria-hidden="true">→</span></span>
+      <a class="hl-lead" href="${href(lead)}">
+        <div class="hl-lead-media">
+          <img src="${img(lead)}" alt="${esc(lead.title)}">
+          <span class="hl-read">⏳ ~${readMinutes(lead)} мин уншина</span>
+          ${lead.featured ? '<span class="hl-badge"><span class="hl-dot"></span>Онцлох</span>' : ''}
+        </div>
+        <h3 class="hl-lead-title">${esc(lead.title)}</h3>
+        ${lead.summary ? `<p class="hl-sum">${esc(lead.summary)}</p>` : ''}
+        ${meta(lead)}
+      </a>
+      <div class="hl-side">
+        ${side.map(it => `
+          <a class="hl-item" href="${href(it)}">
+            <div class="hl-thumb"><img src="${img(it)}" alt="${esc(it.title)}" loading="lazy"></div>
+            <div class="hl-item-body">
+              <h4 class="hl-item-title">${esc(it.title)}</h4>
+              ${meta(it)}
+            </div>
+          </a>`).join('')}
       </div>`;
     box.hidden = false;
-  } catch (e) { /* онцлох мэдээгүй үед хэсэг харагдахгүй */ }
+  } catch (e) { /* мэдээ ачаалагдахгүй бол хэсэг харагдахгүй */ }
 }
 
 async function loadNews(){
