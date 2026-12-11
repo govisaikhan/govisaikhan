@@ -32,7 +32,7 @@ const SCHEMA = {
       { key: 'date', label: 'Огноо', kind: 'date' },
       { key: 'category', label: 'Ангилал', kind: 'text', hint: 'Жишээ: Мэдээ, СБД МАН, НОСК ХК' },
       { key: 'summary', label: 'Товч агуулга', kind: 'textarea', rows: 2 },
-      { key: 'body', label: 'Дэлгэрэнгүй текст', kind: 'textarea', rows: 10, hint: 'Хоосон мөрөөр догол мөр тусгаарлана' },
+      { key: 'body', label: 'Дэлгэрэнгүй текст', kind: 'richtext', hint: 'Ctrl+B тод, Ctrl+I налуу, Ctrl+U доогуур зураас. Word-оос хуулж буулгахад хэлбэржилт хадгалагдана.' },
       { key: 'image', label: 'Нүүр зураг', kind: 'image' },
       { key: 'gallery', label: 'Зургийн цомог', kind: 'gallery' },
       { key: 'video', label: 'Видео', kind: 'video', hint: 'YouTube / Facebook холбоос эсвэл файл байршуулна' },
@@ -352,10 +352,70 @@ function bindList() {
     if (del) {
       const it = state.items.find(x => String(x.id) === del.dataset.del);
       if (!confirm(`"${it?.title || 'Энэ бичлэг'}"-ийг устгах уу? Буцаах боломжгүй.`)) return;
-      try { await deleteDoc(doc(db, state.type, del.dataset.del)); notify('Устгагдлаа'); loadList(); }
+      try { await deleteDoc(doc(db, state.type, del.dataset.del)); notify('Устгагдлаа'); requestPublish(); loadList(); }
       catch (err) { notify(errText(err), false); }
     }
   });
+}
+
+// ===== Хэлбэржүүлэх самбар (Word шиг) =====
+const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${d}</svg>`;
+const RT_TOOLS = [
+  ['bold', '<b>B</b>', 'Тод (Ctrl+B)'],
+  ['italic', '<i>I</i>', 'Налуу (Ctrl+I)'],
+  ['underline', '<u>U</u>', 'Доогуур зураас (Ctrl+U)'],
+  ['strikeThrough', '<s>S</s>', 'Дундуур зураас'],
+  '|',
+  ['formatBlock:h2', 'H1', 'Том гарчиг'],
+  ['formatBlock:h3', 'H2', 'Жижиг гарчиг'],
+  ['formatBlock:p', '¶', 'Энгийн текст'],
+  ['formatBlock:blockquote', '❝', 'Ишлэл'],
+  '|',
+  ['insertUnorderedList', svg('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>'), 'Цэгтэй жагсаалт'],
+  ['insertOrderedList', svg('<path d="M10 6h10M10 12h10M10 18h10M4 4v4M3 18h3l-3 3h3" stroke-width="1.6"/>'), 'Дугаартай жагсаалт'],
+  '|',
+  ['justifyLeft', svg('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'), 'Зүүн тийш шахах'],
+  ['justifyCenter', svg('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>'), 'Голлуулах'],
+  ['justifyRight', svg('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>'), 'Баруун тийш шахах'],
+  ['justifyFull', svg('<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>'), 'Тэгш шахах'],
+  '|',
+  ['link', svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'), 'Холбоос оруулах'],
+  ['unlink', svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18"/>'), 'Холбоос арилгах'],
+  ['removeFormat', svg('<path d="M6 4h12M12 4l-4 16M15 15l5 5M20 15l-5 5"/>'), 'Хэлбэржилтийг арилгах'],
+  '|',
+  ['undo', svg('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>'), 'Буцаах (Ctrl+Z)'],
+  ['redo', svg('<path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/>'), 'Дахих (Ctrl+Y)']
+];
+const RT_STATE = ['bold', 'italic', 'underline', 'strikeThrough', 'insertUnorderedList', 'insertOrderedList', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull'];
+
+function rtCommand(area, cmd) {
+  area.focus();
+  if (cmd === 'link') {
+    const url = prompt('Холбоосын хаяг (https://...)', 'https://');
+    if (!url || !/^https?:\/\/\S+$/i.test(url.trim())) return;
+    if (window.getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(url.trim())}">${esc(url.trim())}</a>`);
+    else document.execCommand('createLink', false, url.trim());
+  } else if (cmd.startsWith('formatBlock:')) {
+    document.execCommand('formatBlock', false, cmd.split(':')[1]);
+  } else {
+    document.execCommand(cmd, false, null);
+  }
+  rtSync();
+}
+
+// Курсор байгаа газрын хэлбэржилтийг товчлуур дээр тодруулна
+function rtSync() {
+  const area = document.activeElement?.closest?.('.rt-area');
+  if (!area) return;
+  $$(`[data-rt-bar="${area.id}"] [data-cmd]`).forEach(b => {
+    let on = false;
+    try { on = RT_STATE.includes(b.dataset.cmd) && document.queryCommandState(b.dataset.cmd); } catch (_) {}
+    b.classList.toggle('on', on);
+  });
+}
+
+function rtValue(el) {
+  return el.textContent.trim() ? cleanHtml(el.innerHTML).trim() : '';
 }
 
 // ===== Засварлагч =====
@@ -367,6 +427,11 @@ function fieldHtml(f, val) {
   switch (f.kind) {
     case 'textarea':
       return `<label class="adm-label adm-wide">${label}<textarea id="${id}" rows="${f.rows || 3}" class="input w-full"${req}>${esc(val)}</textarea>${hint}</label>`;
+    case 'richtext':
+      return `<div class="adm-label adm-wide">${label}
+        <div class="rt-bar" data-rt-bar="${id}" role="toolbar">${RT_TOOLS.map(t => t === '|' ? '<span class="rt-sep"></span>'
+          : `<button type="button" class="rt-btn" data-cmd="${t[0]}" title="${esc(t[2])}" aria-label="${esc(t[2])}">${t[1]}</button>`).join('')}</div>
+        <div id="${id}" class="input w-full rt-area" contenteditable="true" role="textbox" aria-multiline="true">${bodyHtml(val)}</div>${hint}</div>`;
     case 'check':
       return `<label class="adm-check adm-wide"><input id="${id}" type="checkbox" ${(val === '' || val == null ? f.dflt : val === true) ? 'checked' : ''}> ${esc(f.label)}</label>`;
     case 'select':
@@ -492,6 +557,23 @@ async function uploadFile(file, kind, onProgress) {
   return SITE_URL + path;
 }
 
+// Сайт data/*.json-оос уншдаг. Түүнийг шинэчлэх Action-ийг шууд ажиллуулж 15 минутын хуваарийг хүлээхгүй.
+// Олон бичлэг ар араас хадгалахад нэг л удаа дуудна. GitHub ч давхардсан ажиллалтыг нэгтгэдэг.
+let publishTimer;
+function requestPublish() {
+  clearTimeout(publishTimer);
+  publishTimer = setTimeout(async () => {
+    const token = await getGhToken().catch(() => '');
+    if (!token) return;
+    const r = await fetch(`https://api.github.com/repos/${MEDIA_REPO}/actions/workflows/share-pages.yml/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+      body: JSON.stringify({ ref: MEDIA_BRANCH })
+    }).catch(() => null);
+    if (r && !r.ok) notify('Сайтад 15 минутын дотор гарна. Шууд гаргахын тулд GitHub токенд Actions: Read and write эрх нэмнэ үү.', false);
+  }, 4000);
+}
+
 // Шинэ файл GitHub Pages дээр ~1 минутын дараа гарна. Тэр хүртэл урьдчилан харахад raw холбоос ашиглана.
 function previewUrl(url) {
   return url.startsWith(SITE_URL + 'media/')
@@ -512,6 +594,25 @@ function bindEditor() {
     const m = e.target.id?.match(/^f_(\w+)$/);
     const f = m && SCHEMA[state.type].fields.find(x => x.key === m[1]);
     if (f && (f.kind === 'image' || f.kind === 'video')) drawPreview(f.key, f.kind);
+  });
+
+  // Хэлбэржүүлэх самбар: mousedown-ийг зогсоож сонголтыг алдахгүй
+  $('#edFields').addEventListener('mousedown', e => { if (e.target.closest('.rt-btn')) e.preventDefault(); });
+  $('#edFields').addEventListener('click', e => {
+    const b = e.target.closest('.rt-btn');
+    if (b) rtCommand($('#' + b.closest('[data-rt-bar]').dataset.rtBar), b.dataset.cmd);
+  });
+  $('#edFields').addEventListener('focusin', e => {
+    if (e.target.closest('.rt-area')) document.execCommand('defaultParagraphSeparator', false, 'p');
+  });
+  document.addEventListener('selectionchange', rtSync);
+  // Word / вэбээс хуулсан текстийг цэвэрлэж буулгана
+  $('#edFields').addEventListener('paste', e => {
+    if (!e.target.closest('.rt-area')) return;
+    e.preventDefault();
+    const html = e.clipboardData.getData('text/html');
+    const text = e.clipboardData.getData('text/plain');
+    document.execCommand('insertHTML', false, html ? cleanHtml(html.replace(/<!--[\s\S]*?-->/g, '')) : bodyHtml(text));
   });
 
   $('#edFields').addEventListener('click', e => {
@@ -553,7 +654,7 @@ function bindEditor() {
     const item = {};
     sch.fields.forEach(f => {
       const el = $('#f_' + f.key);
-      item[f.key] = f.kind === 'check' ? el.checked : f.kind === 'gallery' ? galleryList(f.key) : el.value.trim();
+      item[f.key] = f.kind === 'check' ? el.checked : f.kind === 'gallery' ? galleryList(f.key) : f.kind === 'richtext' ? rtValue(el) : el.value.trim();
     });
     const save = $('#edSave'), msg = $('#edMsg');
     save.disabled = true; msg.className = 'text-sm text-gray-500'; msg.textContent = 'Хадгалж байна...';
@@ -561,7 +662,8 @@ function bindEditor() {
       await saveItem(state.type, state.editing?.id, item);
       save.disabled = false;
       closeEditor();
-      notify(item.published === false ? 'Ноорог хадгалагдлаа' : 'Хадгалагдлаа');
+      notify(item.published === false ? 'Ноорог хадгалагдлаа' : 'Хадгалагдлаа — сайтад 1–2 минутад гарна');
+      requestPublish();
       loadList();
     } catch (err) {
       msg.className = 'text-sm text-red-600'; msg.textContent = errText(err);

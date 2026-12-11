@@ -240,3 +240,13 @@ video.detail-video{position:static}
 .reel-box{position:relative;width:100%;aspect-ratio:16/9}
 .reel-frame.vertical .reel-box{aspect-ratio:9/16;max-width:340px;margin:0 auto}
 .reel-box iframe,.reel-box video{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain}
+
+/* Хэлбэржүүлсэн мэдээний текст */
+.detail-body h2{margin-top:1.5rem;font-size:1.5rem;font-weight:800;line-height:1.3;color:var(--text)}
+.detail-body h3{margin-top:1.25rem;font-size:1.2rem;font-weight:700;line-height:1.35;color:var(--text)}
+.detail-body ul,.detail-body ol{margin-top:1rem;padding-left:1.5rem;line-height:1.75;color:var(--text)}
+.detail-body ul{list-style:disc}
+.detail-body ol{list-style:decimal}
+.detail-body li+li{margin-top:.25rem}
+.detail-body blockquote{margin-top:1rem;padding:.25rem 0 .25rem 1rem;border-left:4px solid var(--brand-500);color:#4b5563;font-style:italic}
+.detail-body b,.detail-body strong{font-weight:700}

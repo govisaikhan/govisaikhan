@@ -30,22 +30,47 @@ const exists = p => access(p).then(() => true, () => false);
 const DEFAULT_IMG = 'https://i.postimg.cc/ZRqFBQZw/G7.jpg';
 const FB_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
 
-// Firestore REST: зөвхөн нийтлэгдсэн мэдээ
-const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ structuredQuery: {
-    from: [{ collectionId: 'news' }],
-    where: { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } },
-    limit: 1000
-  } })
-});
-if (!res.ok) throw new Error('Firestore HTTP ' + res.status + ': ' + (await res.text()));
-const val = v => v?.stringValue ?? '';
-const items = (await res.json()).filter(x => x.document).map(x => {
-  const f = x.document.fields || {};
-  return { id: x.document.name.split('/').pop(), title: val(f.title), summary: val(f.summary), body: val(f.body), image: val(f.image), link: val(f.link) };
-}).filter(x => /^[\w-]+$/.test(x.id));
+// ===== Firestore REST: нийтлэгдсэн бичлэгүүд (projects-д ноорог байхгүй) =====
+function fsValue(v) {
+  if ('stringValue' in v) return v.stringValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fsValue);
+  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, fsValue(x)]));
+  return null;
+}
+async function fsQuery(coll) {
+  const query = { from: [{ collectionId: coll }], limit: 1000 };
+  if (coll !== 'projects') query.where = { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } };
+  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: query })
+  });
+  if (!r.ok) throw new Error('Firestore HTTP ' + r.status + ': ' + (await r.text()));
+  return (await r.json()).filter(x => x.document).map(x => ({
+    id: x.document.name.split('/').pop(),
+    ...Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fsValue(v)]))
+  })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// ===== Сайтын уншдаг data/<coll>.json (Firestore-ийн өдрийн уншилтын хязгаараас хамгаална) =====
+const dataDir = new URL('data/', root);
+await mkdir(dataDir, { recursive: true });
+const snapshots = {};
+for (const coll of ['news', 'reels', 'projects']) {
+  snapshots[coll] = await fsQuery(coll);
+  const json = JSON.stringify(snapshots[coll]) + '\n';
+  const p = new URL(`${coll}.json`, dataDir);
+  if ((await readFile(p, 'utf8').catch(() => '')) !== json) await writeFile(p, json);
+}
+
+const str = v => (typeof v === 'string' ? v : '');
+// Мэдээний текст HTML байж болно: Facebook-ийн тайлбарт шошгогүй текст хэрэгтэй
+const plain = s => str(s).replace(/<\/(p|div|h\d|li|blockquote)>|<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const items = snapshots.news.map(f => ({ id: f.id, title: str(f.title), summary: str(f.summary), body: plain(f.body), image: str(f.image), link: str(f.link) }))
+  .filter(x => /^[\w-]+$/.test(x.id));
 
 const dir = new URL('n/', root), imgDir = new URL('n/img/', root);
 await mkdir(imgDir, { recursive: true });
@@ -170,4 +195,5 @@ for (const f of await readdir(dir)) {
 for (const f of await readdir(imgDir)) {
   if (!usedImages.has(f)) await unlink(new URL(f, imgDir));
 }
+console.log(`data/: ${snapshots.news.length} мэдээ, ${snapshots.reels.length} видео, ${snapshots.projects.length} төсөл`);
 console.log(`${items.length} хуудас, ${usedImages.size} зураг, ${Object.keys(fbPosts).length} Facebook пост бэлэн (${SITE_URL}/n/)`);

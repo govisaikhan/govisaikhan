@@ -72,24 +72,36 @@ function sortItems(coll, rows){
   return rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
 
+function fsQuery(coll){
+  const query = { from: [{ collectionId: coll }], limit: 1000 };
+  // Нийтлэгдээгүй (ноорог) бичлэгийг дүрмээр хаасан тул шүүлтүүр заавал хэрэгтэй
+  if (coll !== 'projects') query.where = { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } };
+  return fetch(`${FS_BASE}:runQuery?key=${FIREBASE_CONFIG.apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: query })
+  }).then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(rows => rows.filter(x => x.document).map(x => ({ id: x.document.name.split('/').pop(), ...fsFields(x.document.fields) })));
+}
+
+// GitHub Action-ийн бэлдсэн data/<coll>.json-оос уншина: Firestore-ийн өдрийн уншилтын хязгаарт хүрэхгүй.
+// ?v= нь минут тутам солигдож CDN-ийн хуучин хуулбарыг алгасна. Файл байхгүй бол Firestore руу шууд хандана.
+function snapshotGet(coll){
+  return fetch(`./data/${coll}.json?v=${Math.floor(Date.now() / 60000)}`).then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(rows => { if (!Array.isArray(rows)) throw new Error('bad snapshot'); return rows; });
+}
+
 // Нэг хуудсанд ижил цуглуулгыг олон удаа татахгүйн тулд хадгална
 const _fsCache = {};
 function fsGet(coll){
   if (!_fsCache[coll]) {
-    const query = { from: [{ collectionId: coll }], limit: 1000 };
-    // Нийтлэгдээгүй (ноорог) бичлэгийг дүрмээр хаасан тул шүүлтүүр заавал хэрэгтэй
-    if (coll !== 'projects') query.where = { fieldFilter: { field: { fieldPath: 'published' }, op: 'EQUAL', value: { booleanValue: true } } };
-    _fsCache[coll] = fetch(`${FS_BASE}:runQuery?key=${FIREBASE_CONFIG.apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ structuredQuery: query })
-    }).then(r => {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(rows => {
-      const data = rows.filter(x => x.document).map(x => ({ id: x.document.name.split('/').pop(), ...fsFields(x.document.fields) }));
-      return { ok: true, data: sortItems(coll, data) };
-    }).catch(e => { delete _fsCache[coll]; throw e; });
+    _fsCache[coll] = snapshotGet(coll).catch(() => fsQuery(coll))
+      .then(data => ({ ok: true, data: sortItems(coll, data) }))
+      .catch(e => { delete _fsCache[coll]; throw e; });
   }
   return _fsCache[coll];
 }
@@ -331,8 +343,55 @@ function videoEmbed(url){
   return `<div class="detail-video"><iframe src="${esc(src)}" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; web-share"></iframe></div>`;
 }
 
+// ===== Хэлбэржүүлсэн текст =====
+// Админы засварлагч HTML хадгална. Зөвхөн доорх шошго, text-align, http(s) холбоосыг үлдээж, бусдыг цэвэрлэнэ.
+const RICH_TAGS = { P:1, BR:1, B:1, STRONG:1, I:1, EM:1, U:1, S:1, H2:1, H3:1, UL:1, OL:1, LI:1, A:1, BLOCKQUOTE:1 };
+const RICH_DROP = /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE|NOSCRIPT|SVG|MATH|HEAD|TITLE|META|LINK|FORM|INPUT|BUTTON|TEXTAREA|SELECT|IMG|VIDEO|AUDIO)$/;
+const RICH_BLOCK = 'p,div,h1,h2,h3,h4,h5,h6,ul,ol,li,blockquote,table';
+
+function cleanHtml(html){
+  const src = new DOMParser().parseFromString(String(html || ''), 'text/html').body;
+  const out = document.createElement('div');
+  const walk = (from, to) => from.childNodes.forEach(n => {
+    if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.nodeValue)); return; }
+    if (n.nodeType !== 1 || RICH_DROP.test(n.tagName)) return;
+    let tag = n.tagName;
+    if (tag === 'H1') tag = 'H2';
+    if (/^H[4-6]$/.test(tag)) tag = 'H3';
+    // Chrome Enter дээр <div> үүсгэдэг: дотроо блокгүй бол догол мөр болгоно
+    if (tag === 'DIV' && !n.querySelector(RICH_BLOCK)) tag = 'P';
+    // Word / Google Docs тод, налуу текстийг span-ийн style-аар илэрхийлдэг
+    if (tag === 'SPAN') {
+      const st = n.style;
+      let inner = to;
+      [[/^(bold|[6-9]00)$/.test(st.fontWeight), 'B'], [st.fontStyle === 'italic', 'I'], [/underline/.test(st.textDecoration), 'U']]
+        .forEach(([on, t]) => { if (on) { const el = document.createElement(t); inner.appendChild(el); inner = el; } });
+      walk(n, inner);
+      return;
+    }
+    if (!RICH_TAGS[tag]) { walk(n, to); return; }
+    const el = document.createElement(tag);
+    if (tag === 'A') {
+      const href = safeUrl(n.getAttribute('href'), '');
+      if (!href) { walk(n, to); return; }
+      el.href = href; el.target = '_blank'; el.rel = 'noopener';
+    }
+    const align = (n.style && n.style.textAlign) || n.getAttribute('align') || '';
+    if (/^(left|center|right|justify)$/i.test(align) && /^(P|H2|H3|LI|BLOCKQUOTE)$/.test(tag)) el.style.textAlign = align.toLowerCase();
+    walk(n, el);
+    to.appendChild(el);
+  });
+  walk(src, out);
+  return out.innerHTML;
+}
+
+function isRichHtml(text){
+  return /<(p|br|div|b|strong|i|em|u|s|h[1-6]|ul|ol|li|a|blockquote)[\s>\/]/i.test(String(text || ''));
+}
+
 function bodyHtml(text){
-  // Догол мөр бүрийг <p> болгож, холбоосыг идэвхтэй болгоно
+  if (isRichHtml(text)) return cleanHtml(text);
+  // Энгийн текст: догол мөр бүрийг <p> болгож, холбоосыг идэвхтэй болгоно
   return String(text || '').split(/\n{2,}/).map(p =>
     '<p>' + esc(p).replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>') + '</p>'
   ).join('');

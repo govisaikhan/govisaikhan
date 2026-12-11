@@ -1,4 +1,4 @@
-name: Facebook share хуудас шинэчлэх
+name: Сайтын мэдээлэл, Facebook share хуудас шинэчлэх
 
 on:
   schedule:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['assets/app.js', 'scripts/build-share-pages.mjs']
+    paths: ['assets/app.js', 'scripts/build-share-pages.mjs', '.github/workflows/share-pages.yml']
 
 permissions:
   contents: write
@@ -26,11 +26,11 @@ jobs:
       - run: node scripts/build-share-pages.mjs
       - name: Өөрчлөлтийг хадгалах
         run: |
-          git add n/
+          git add n/ data/
           if git diff --cached --quiet; then echo "Өөрчлөлт алга"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Facebook share хуудсуудыг шинэчлэв"
+          git commit -m "Сайтын мэдээлэл, Facebook share хуудсуудыг шинэчлэв"
           # Админ энэ хооронд зураг байршуулсан байж болно
           git pull --rebase origin main
           git push
