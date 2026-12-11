@@ -37,9 +37,10 @@ const SCHEMA = {
       { key: 'gallery', label: 'Зургийн цомог', kind: 'gallery' },
       { key: 'video', label: 'Видео', kind: 'video', hint: 'YouTube / Facebook холбоос эсвэл файл байршуулна' },
       { key: 'link', label: 'Гадаад холбоос (заавал биш)', kind: 'url' },
-      { key: 'published', label: 'Нийтлэх', kind: 'check', dflt: true }
+      { key: 'published', label: 'Нийтлэх', kind: 'check', dflt: true },
+      { key: 'featured', label: '⭐ Нүүр хуудсанд онцлох ("Нийгэмд хийж хэрэгжүүлсэн төсөл хөтөлбөр" хэсэгт тод харагдана)', kind: 'check', dflt: false }
     ],
-    row: it => [it.image, it.title, `${it.date || ''} • ${it.category || ''}`, it.published === false ? 'Ноорог' : 'Нийтлэгдсэн']
+    row: it => [it.image, it.title, `${it.date || ''} • ${it.category || ''}`, (it.featured ? '⭐ Онцлох · ' : '') + (it.published === false ? 'Ноорог' : 'Нийтлэгдсэн')]
   },
   reels: {
     title: 'Видео',

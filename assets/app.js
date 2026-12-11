@@ -500,6 +500,28 @@ function drawPage(gridId) {
 }
 
 // ===== News =====
+// ===== Нүүр хуудасны онцлох мэдээ =====
+async function loadHighlightNews(){
+  const box = document.getElementById('highlightNews');
+  if (!box) return;
+  try {
+    const res = await fsGet('news');
+    const it = (res.data || []).find(x => x.featured === true);
+    if (!it) return;
+    box.href = './news.html?id=' + encodeURIComponent(it.id);
+    box.innerHTML = `
+      ${safeUrl(it.image, '') ? `<div class="hl-media"><img src="${esc(safeUrl(it.image))}" alt="${esc(it.title)}"></div>` : ''}
+      <div class="hl-body">
+        <span class="hl-badge"><span class="hl-dot"></span>Онцлох мэдээ</span>
+        <div class="hl-meta">${esc(it.date)} • ${esc(it.category || 'Мэдээ')}</div>
+        <h3 class="hl-title">${esc(it.title)}</h3>
+        ${it.summary ? `<p class="hl-sum">${esc(it.summary)}</p>` : ''}
+        <span class="hl-cta">Дэлгэрэнгүй унших <span aria-hidden="true">→</span></span>
+      </div>`;
+    box.hidden = false;
+  } catch (e) { /* онцлох мэдээгүй үед хэсэг харагдахгүй */ }
+}
+
 async function loadNews(){
   const grid = $('#newsGrid');
   const empty = $('#newsEmpty');
@@ -987,6 +1009,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadNewsDetail().then(isDetail => { if(!isDetail) loadNews(); });
   loadProjects();
   loadFeatured();
+  loadHighlightNews();
   loadReelsFromSheet();
 
   // Forms
